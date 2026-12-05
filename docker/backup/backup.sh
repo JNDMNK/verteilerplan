@@ -8,7 +8,7 @@ set -eu
 # Dumps enthalten Passwort-Hashes → nicht weltlesbar
 umask 027
 
-BACKUP_DIR=/backups
+BACKUP_DIR="${BACKUP_DIR:-/backups}"
 BACKUP_TIME="${BACKUP_TIME:-03:30}"
 RETENTION="${BACKUP_RETENTION_DAYS:-14}"
 export PGPASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}"

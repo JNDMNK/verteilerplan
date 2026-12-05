@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<!--
+  Verteilerplaner – Komplett-Container für Unraid (empfohlen).
+  Installation: Docker → Add Container → Template-URL siehe README, oder diese Datei nach
+  /boot/config/plugins/dockerMan/templates-user/my-verteilerplaner.xml kopieren.
+-->
+<Container version="2">
+  <Name>verteilerplaner</Name>
+  <Repository>ghcr.io/jndmnk/verteilerplaner:latest</Repository>
+  <Registry>https://github.com/JNDMNK/verteilerplan/pkgs/container/verteilerplaner</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/JNDMNK/verteilerplan/issues</Support>
+  <Project>https://github.com/JNDMNK/verteilerplan</Project>
+  <Overview>Verteilerplaner – Planung von Elektroverteilern (Unterverteiler, Zählerschrank) mit Aufbauzeichnung, Stückliste und Angebot. Komplett in einem Container: Datenbank, Oberfläche, API und tägliches Backup. Beim ersten Start steht der Setup-Token im Log (Docker → verteilerplaner → Logs). Für Handy-Installation und Offline-Betrieb über HTTPS (Nginx Proxy Manager) aufrufen.</Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/JNDMNK/verteilerplan/main/unraid/verteilerplaner.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/JNDMNK/verteilerplan/main/apps/web/public/icons/pwa-192.png</Icon>
+  <ExtraParams>--stop-timeout=60</ExtraParams>
+  <PostArgs/>
+  <Config Name="WebUI-Port" Target="8080" Default="8088" Mode="tcp" Description="Port im LAN. Im Nginx Proxy Manager als Forward Port eintragen." Type="Port" Display="always" Required="true" Mask="false">8088</Config>
+  <Config Name="Daten (appdata)" Target="/config" Default="/mnt/user/appdata/verteilerplaner" Mode="rw" Description="Datenbank, Uploads, Backups und Schlüssel (secrets.env). Liegt appdata auf dem Cache-Pool, ist /mnt/cache/appdata/verteilerplaner besser." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/verteilerplaner</Config>
+  <Config Name="Öffentliche Adresse (PUBLIC_URL)" Target="PUBLIC_URL" Default="" Description="Adresse aus dem Nginx Proxy Manager, z. B. https://verteiler.meine-firma.de (ohne / am Ende). Leer lassen für reinen LAN-Test." Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Zeitzone (TZ)" Target="TZ" Default="Europe/Berlin" Description="" Type="Variable" Display="always" Required="false" Mask="false">Europe/Berlin</Config>
+  <Config Name="Backup-Uhrzeit" Target="BACKUP_TIME" Default="03:30" Description="Tägliches Datenbank-Backup nach /config/backups (HH:MM)" Type="Variable" Display="always" Required="false" Mask="false">03:30</Config>
+  <Config Name="Backup-Aufbewahrung (Tage)" Target="BACKUP_RETENTION_DAYS" Default="14" Description="" Type="Variable" Display="always" Required="false" Mask="false">14</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Description="Unraid-Standard 99 (nobody)" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Description="Unraid-Standard 100 (users)" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="Setup-Token (optional)" Target="SETUP_TOKEN" Default="" Description="Leer lassen: wird automatisch erzeugt und im Log angezeigt." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Cookie Secure" Target="COOKIE_SECURE" Default="auto" Description="auto (empfohlen) | true | false" Type="Variable" Display="advanced" Required="false" Mask="false">auto</Config>
+  <Config Name="Sperre nach Fehlversuchen" Target="LOGIN_MAX_ATTEMPTS" Default="5" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">5</Config>
+  <Config Name="Sperrdauer (Minuten)" Target="LOGIN_LOCK_MINUTES" Default="15" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">15</Config>
+</Container>

@@ -4,7 +4,7 @@ Selbst gehostete Web-App (PWA) für Elektromeister und Elektrofachbetriebe: Elek
 Auswahlmasken planen. Die App erzeugt daraus Aufbauzeichnung, Stückliste mit EK/VK und Angebot.
 Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und ist offline nutzbar.
 
-> **Stand: Etappe 2.**
+> **Stand: Etappe 2.** Installation auf Unraid: [ein Container über den Docker-Tab](#installation-auf-unraid-einfach-empfohlen).
 > * Etappe 1: Login mit 2FA, Benutzer und Rollen, Firmen- und Kalkulationseinstellungen, Projekte (anlegen, duplizieren,
 >   archivieren, Versionen), PWA, Docker-Stack mit täglichem Backup
 > * Etappe 2: **Planungsassistent für Unterverteiler** (Schrank, Hauptschalter/SLS, ÜSS, FI/LS/AFDD/FI-LS, Sonstiges,
@@ -17,7 +17,7 @@ Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und 
 
 ## Inhalt
 1. [Architektur kurz](#architektur-kurz)
-2. [Installation auf Unraid (Compose Manager)](#installation-auf-unraid)
+2. [Installation auf Unraid (einfach)](#installation-auf-unraid-einfach-empfohlen) · [mit Compose](#installation-mit-compose-fortgeschritten)
 3. [Nginx Proxy Manager einrichten](#nginx-proxy-manager-einrichten)
 4. [Ersteinrichtung & erster Login](#ersteinrichtung)
 5. [Updates](#updates)
@@ -51,7 +51,72 @@ Details zu Architektur und Datenmodell: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.m
 
 ---
 
-## Installation auf Unraid
+## Installation auf Unraid (einfach, empfohlen)
+
+Ein einziger Container. Datenbank, Oberfläche, API und tägliches Backup sind schon drin.
+Du brauchst weder Git noch Compose noch ein Terminal.
+
+**1. Vorlage holen.** Unraid → **Docker** → unten **Add Container**. Ins Feld **Template** (oben, mit dem Stift-Symbol)
+oder bei *Template repositories* folgende URL einfügen:
+```
+https://raw.githubusercontent.com/JNDMNK/verteilerplan/main/unraid/verteilerplaner.xml
+```
+Ohne Template-URL geht es auch so: Datei [`unraid/verteilerplaner.xml`](unraid/verteilerplaner.xml) als
+`/boot/config/plugins/dockerMan/templates-user/my-verteilerplaner.xml` auf den USB-Stick legen (z. B. über die
+Freigabe `flash`). Danach unter **Add Container → Template → User templates → verteilerplaner** auswählen.
+
+**2. Felder prüfen.**
+
+| Feld | Wert |
+|---|---|
+| Repository | `ghcr.io/jndmnk/verteilerplaner:latest` (vorbelegt) |
+| WebUI-Port | `8088`, oder ein anderer freier Port |
+| Daten (appdata) | `/mnt/user/appdata/verteilerplaner`. Liegt appdata auf dem Cache-Pool, besser `/mnt/cache/appdata/verteilerplaner` |
+| PUBLIC_URL | später die NPM-Adresse, z. B. `https://verteiler.meine-firma.de`. Zum ersten Test leer lassen |
+| TZ / Backup | passt so |
+
+**Apply** klicken. Unraid lädt das Image und startet den Container. Der erste Start dauert etwa 20 Sekunden,
+weil die Datenbank angelegt wird.
+
+**3. Setup-Token holen.** Docker → Symbol **verteilerplaner** → **Logs**. Dort steht ein Kasten
+`ERSTEINRICHTUNG … SETUP-TOKEN: …`. Den Token kopieren. Er steht zusätzlich in
+`/mnt/user/appdata/verteilerplaner/secrets.env` als `GENERATED_SETUP_TOKEN`.
+
+**4. Admin anlegen.** Im Browser `http://<unraid-ip>:8088` öffnen, den Token eingeben und den ersten Admin
+anlegen. Danach ist die Ersteinrichtung gesperrt.
+
+**5. HTTPS über Nginx Proxy Manager** (Pflicht für Handy-Installation, Offline-Betrieb und den Zugriff von außen):
+siehe [Nginx Proxy Manager einrichten](#nginx-proxy-manager-einrichten). Forward Hostname ist die Unraid-IP,
+Forward Port ist `8088`. Danach den Container bearbeiten, **PUBLIC_URL** auf die https-Adresse setzen und **Apply** klicken.
+
+**Was liegt wo** (`/mnt/user/appdata/verteilerplaner`):
+
+| Ordner/Datei | Inhalt |
+|---|---|
+| `postgres/` | Datenbank (nicht von Hand anfassen) |
+| `backups/` | tägliche Sicherungen `verteilerplaner_*.dump` |
+| `data/` | Uploads (ab Etappe 4) |
+| `secrets.env` | **Schlüssel der App.** Ohne diese Datei lassen sich 2FA-Geheimnisse nicht mehr entschlüsseln. Mitsichern! |
+
+**Update:** Docker → verteilerplaner → **Update** (oder „Check for Updates"). Datenbank-Migrationen laufen beim Start automatisch.
+
+**Notfall-Befehle** (Docker → verteilerplaner → **Console**):
+```bash
+vp-cli list-users
+vp-cli reset-password <benutzername>   # gibt ein Einmal-Passwort aus
+vp-cli unlock <benutzername>
+vp-cli reset-2fa <benutzername>
+vp-backup now                          # sofort sichern
+vp-restore                             # Sicherungen anzeigen
+vp-restore /config/backups/verteilerplaner_2026-01-01_0330.dump   # zurückspielen, danach Container neu starten
+```
+
+---
+
+## Installation mit Compose (fortgeschritten)
+
+Mehrere Container über den Compose Manager. Das lohnt sich nur, wenn du die Datenbank getrennt betreiben willst.
+
 
 ### Voraussetzungen
 * Unraid 6.12 oder neuer
@@ -114,13 +179,6 @@ docker compose ps        # alle Container sollten "healthy" sein
 ```
 
 Test im LAN: `http://UNRAID-IP:8088` öffnet die Ersteinrichtung.
-
-### Alternative: Unraid-Docker-Templates
-Wer lieber den Docker-Tab statt Compose nutzt: Im Ordner [`unraid/`](unraid/) liegen XML-Templates
-für DB, API und Web. Kopieren nach `/boot/config/plugins/dockerMan/templates-user/`,
-dann **Docker → Add Container → Template wählen**. Vorher muss das Netzwerk angelegt werden
-(`docker network create verteilerplaner`), und die Images müssen gebaut oder aus GHCR verfügbar sein.
-Empfohlen bleibt Compose, weil dort Reihenfolge, Healthchecks und Backup automatisch geregelt sind.
 
 ---
 

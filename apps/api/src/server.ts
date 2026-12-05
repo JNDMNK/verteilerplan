@@ -35,9 +35,17 @@ async function main() {
 
   const { rows } = await pool.query('SELECT count(*)::int AS n FROM users');
   if (rows[0].n === 0) {
-    log(config.setupToken
-      ? 'Noch kein Benutzer angelegt → im Browser die Ersteinrichtung mit dem SETUP_TOKEN aus der .env durchführen.'
-      : 'WARNUNG: Noch kein Benutzer und kein SETUP_TOKEN gesetzt. SETUP_TOKEN in .env eintragen und neu starten.');
+    if (config.setupToken && process.env.SETUP_TOKEN_PRINT === '1') {
+      // Komplett-Container: Token automatisch erzeugt → im Log anzeigen (nur solange kein Benutzer existiert)
+      log('==============================================================');
+      log('  ERSTEINRICHTUNG: Im Browser öffnen und diesen Setup-Token eingeben:');
+      log(`  SETUP-TOKEN: ${config.setupToken}`);
+      log('==============================================================');
+    } else {
+      log(config.setupToken
+        ? 'Noch kein Benutzer angelegt → im Browser die Ersteinrichtung mit dem SETUP_TOKEN aus der .env durchführen.'
+        : 'WARNUNG: Noch kein Benutzer und kein SETUP_TOKEN gesetzt. SETUP_TOKEN in .env eintragen und neu starten.');
+    }
   }
   if (!config.publicUrl) log('Hinweis: PUBLIC_URL ist nicht gesetzt (Origin-Prüfung inaktiv).');
 
