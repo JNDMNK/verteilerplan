@@ -46,10 +46,11 @@ COPY apps/web/nginx.conf /etc/verteilerplaner/site.conf
 RUN sed -i 's#server api:3000;#server 127.0.0.1:3000;#; s#root /usr/share/nginx/html;#root /usr/share/verteilerplaner/web;#' /etc/verteilerplaner/site.conf
 COPY docker/aio/nginx-main.conf /etc/verteilerplaner/nginx.conf
 COPY docker/aio/entrypoint.sh /usr/local/bin/vp-entrypoint
-COPY docker/backup/backup.sh /usr/local/bin/vp-backup
+COPY docker/backup/backup.sh /usr/local/lib/verteilerplaner/backup.sh
+COPY docker/aio/backup-wrapper.sh /usr/local/bin/vp-backup
 COPY docker/aio/restore.sh /usr/local/bin/vp-restore
 COPY docker/aio/cli.sh /usr/local/bin/vp-cli
-RUN chmod 755 /usr/local/bin/vp-*
+RUN chmod 755 /usr/local/bin/vp-* /usr/local/lib/verteilerplaner/backup.sh
 
 ENV NODE_ENV=production \
     APP_VERSION=${VERSION} \

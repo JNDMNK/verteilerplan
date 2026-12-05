@@ -100,8 +100,7 @@ nginx -c /etc/verteilerplaner/nginx.conf -g "daemon off; user $USER_NAME $GROUP_
 PIDS+=($!)
 
 # --- Backup ------------------------------------------------------------------
-POSTGRES_HOST="$SOCK" POSTGRES_USER=postgres POSTGRES_DB=verteilerplaner POSTGRES_PASSWORD=unused \
-  as_user /usr/local/bin/vp-backup &
+/usr/local/bin/vp-backup &   # wechselt selbst auf PUID/PGID
 PIDS+=($!)
 
 log "Bereit auf Port 8080 (Version ${APP_VERSION:-dev})."
