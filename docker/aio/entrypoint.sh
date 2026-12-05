@@ -95,7 +95,7 @@ for i in $(seq 1 60); do
 done
 
 # --- nginx -------------------------------------------------------------------
-as_user nginx -c /etc/verteilerplaner/nginx.conf -g 'daemon off;' &
+as_user nginx -e stderr -p /tmp -c /etc/verteilerplaner/nginx.conf -g 'daemon off;' &
 PIDS+=($!)
 
 # --- Backup ------------------------------------------------------------------

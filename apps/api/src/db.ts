@@ -19,7 +19,10 @@ pg.types.setTypeParser(1700, (v) => Number.parseFloat(v));
 pg.types.setTypeParser(20, (v) => Number.parseInt(v, 10));
 
 export function createPool(databaseUrl: string): Db {
-  return new pg.Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 30_000 });
+  const pool = new pg.Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 30_000 });
+  // Fehler auf ruhenden Verbindungen (z. B. DB-Neustart) dürfen den Prozess nicht beenden
+  pool.on('error', (err) => console.error('[db] Verbindung verloren:', err.message));
+  return pool;
 }
 
 /** Führt fn in einer Transaktion aus. */
