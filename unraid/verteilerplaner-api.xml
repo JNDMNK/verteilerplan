@@ -3,11 +3,11 @@
 <Container version="2">
   <Name>verteilerplaner-api</Name>
   <Repository>ghcr.io/jndmnk/verteilerplaner-api:latest</Repository>
-  <Registry>https://github.com/JNDMNK/verteilerplan-/pkgs/container/verteilerplaner-api</Registry>
+  <Registry>https://github.com/JNDMNK/verteilerplan/pkgs/container/verteilerplaner-api</Registry>
   <Network>verteilerplaner</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/JNDMNK/verteilerplan-</Support>
+  <Support>https://github.com/JNDMNK/verteilerplan</Support>
   <Overview>API des Verteilerplaners (Node.js). Kein Port nach außen – der Zugriff erfolgt über verteilerplaner-web. Datenbank-Migrationen laufen beim Start automatisch.</Overview>
   <Category>Productivity: Tools:</Category>
   <ExtraParams>--user 99:100 --restart unless-stopped --network-alias api</ExtraParams>

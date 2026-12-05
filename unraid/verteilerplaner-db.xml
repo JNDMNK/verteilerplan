@@ -7,7 +7,7 @@
   <Network>verteilerplaner</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/JNDMNK/verteilerplan-</Support>
+  <Support>https://github.com/JNDMNK/verteilerplan</Support>
   <Overview>Datenbank für den Verteilerplaner. Wird NICHT nach außen freigegeben (kein Port). Empfohlen ist der Start per docker-compose (siehe README).</Overview>
   <Category>Productivity: Tools:</Category>
   <ExtraParams>--user 99:100 --restart unless-stopped --health-cmd "pg_isready -U verteilerplaner" --health-interval 10s</ExtraParams>

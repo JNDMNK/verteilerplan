@@ -74,6 +74,8 @@ export const ProjectCreateSchema = z.object({
   objectName: z.string().trim().max(300).default(''),
   remark: z.string().trim().max(5000).default(''),
   distributionType: z.enum(DISTRIBUTION_TYPES).default('uv'),
+  /** optional: Startplan, z. B. aus einer Vorlage */
+  plan: PlanDocumentSchema.optional(),
 });
 export type ProjectCreate = z.infer<typeof ProjectCreateSchema>;
 
@@ -121,3 +123,10 @@ export const CalculationSettingsSchema = z.object({
   priceMaxAgeDays: z.number().int().min(1).max(3650).default(90),
 });
 export type CalculationSettings = z.infer<typeof CalculationSettingsSchema>;
+
+export const TemplateCreateSchema = z.object({
+  name: z.string().trim().min(1, 'Name fehlt').max(100),
+  description: z.string().trim().max(500).default(''),
+  plan: PlanDocumentSchema,
+});
+export type TemplateCreate = z.infer<typeof TemplateCreateSchema>;

@@ -3,9 +3,10 @@
  * Die eigentliche Planung (Assistent + Aufbauzeichnung) folgt in Etappe 2.
  */
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DISTRIBUTION_TYPE_LABELS, PROJECT_STATUS, PROJECT_STATUS_LABELS, type Customer } from '@vp/shared';
+import { checkPlan, DISTRIBUTION_TYPE_LABELS, enclosureLabel, PROJECT_STATUS, PROJECT_STATUS_LABELS, usedTe, type Customer } from '@vp/shared';
+import { DistributionDrawing } from '../components/DistributionDrawing';
 import { del, get, patch, post } from '../api';
 import { useAuth } from '../auth';
 import { fetchProject } from '../offline/cached';
@@ -124,11 +125,23 @@ export function ProjectPage() {
       )}
 
       <section className="card">
-        <h2>Planung</h2>
-        <p className="muted">
-          Planungsassistent (Schrank, Hauptschalter, ÜSS, Schutzgeräte, Reserve) und Aufbauzeichnung folgen in Etappe 2.
-          Aktueller Plan: {p.plan.devices.length} Geräte, Reserve {p.plan.reservePercent} %.
-        </p>
+        <div className="section-head">
+          <h2>Planung</h2>
+          <Link to={`/projekte/${p.id}/planung`} className="btn btn-primary">{p.plan.devices.length ? 'Planung öffnen' : 'Planung starten'}</Link>
+        </div>
+        {p.plan.devices.length ? (
+          <>
+            <p className="muted small">
+              {p.plan.enclosure ? enclosureLabel(p.plan.enclosure) : 'kein Schrank gewählt'} · {p.plan.devices.length} Geräte · {usedTe(p.plan.devices)} TE ·
+              {' '}{checkPlan(p.plan).filter((h) => h.level !== 'info').length} Warnungen
+            </p>
+            <Link to={`/projekte/${p.id}/planung`} className="drawing-preview" aria-label="Zur Planung">
+              <DistributionDrawing plan={p.plan} readOnly />
+            </Link>
+          </>
+        ) : (
+          <p className="muted">Noch nichts geplant. Der Assistent führt durch Schrank, Hauptschalter, ÜSS, Schutzgeräte und Reserve.</p>
+        )}
       </section>
 
       <section className="card">

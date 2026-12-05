@@ -15,6 +15,7 @@ import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import settingsRoutes from './routes/settings.js';
 import projectRoutes from './routes/projects.js';
+import templateRoutes from './routes/templates.js';
 
 export async function buildApp(config: Config, db: Db, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({
@@ -69,6 +70,7 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean 
   await app.register(userRoutes);
   await app.register(settingsRoutes);
   await app.register(projectRoutes);
+  await app.register(templateRoutes);
 
   return app;
 }

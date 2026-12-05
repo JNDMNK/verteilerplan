@@ -17,7 +17,7 @@ FROM nginxinc/nginx-unprivileged:1.29-alpine
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="verteilerplaner-web" \
       org.opencontainers.image.version="${VERSION}" \
-      org.opencontainers.image.source="https://github.com/JNDMNK/verteilerplan-"
+      org.opencontainers.image.source="https://github.com/JNDMNK/verteilerplan"
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

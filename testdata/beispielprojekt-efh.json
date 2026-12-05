@@ -1,0 +1,612 @@
+{
+  "name": "Beispiel: EFH Musterweg 5 – UV EG",
+  "customer": {
+    "name": "Familie Muster",
+    "street": "Musterweg 5",
+    "zip": "34117",
+    "city": "Kassel",
+    "phone": "",
+    "email": ""
+  },
+  "objectName": "Neubau Einfamilienhaus",
+  "remark": "Beispielprojekt aus testdata/",
+  "distributionType": "uv",
+  "plan": {
+    "schemaVersion": 1,
+    "distributionType": "uv",
+    "network": {
+      "system": "TN-S"
+    },
+    "enclosure": {
+      "mounting": "UP",
+      "ipRating": "IP30",
+      "series": "Universal",
+      "fields": 2,
+      "rows": 3,
+      "tePerRow": 24
+    },
+    "reservePercent": 30,
+    "devices": [
+      {
+        "id": "5065b086-4488-4a08-80b1-a4f1a5ab48d4",
+        "label": "",
+        "poles": 3,
+        "ratedCurrent": 63,
+        "kind": "main_switch",
+        "teWidth": 3,
+        "placement": {
+          "row": 0,
+          "slot": 0
+        },
+        "circuit": {
+          "designation": "",
+          "bmk": "-Q1"
+        },
+        "phases": [
+          "L1",
+          "L2",
+          "L3"
+        ]
+      },
+      {
+        "id": "a2d69a03-9788-4872-8de3-f86be9f92f1e",
+        "label": "",
+        "poles": 4,
+        "spdType": "2",
+        "kind": "spd",
+        "upstreamId": "5065b086-4488-4a08-80b1-a4f1a5ab48d4",
+        "teWidth": 4,
+        "placement": {
+          "row": 0,
+          "slot": 3
+        },
+        "circuit": {
+          "designation": "",
+          "bmk": "-F1"
+        },
+        "phases": [
+          "L1",
+          "L2",
+          "L3"
+        ]
+      },
+      {
+        "id": "227cc741-902f-45e7-8f81-41611e8eb6fd",
+        "label": "",
+        "poles": 4,
+        "ratedCurrent": 40,
+        "residualCurrentMa": 30,
+        "rcdType": "A",
+        "kind": "rcd",
+        "upstreamId": "5065b086-4488-4a08-80b1-a4f1a5ab48d4",
+        "teWidth": 4,
+        "placement": {
+          "row": 0,
+          "slot": 7
+        },
+        "circuit": {
+          "designation": "",
+          "bmk": "-F2"
+        },
+        "phases": [
+          "L1",
+          "L2",
+          "L3"
+        ]
+      },
+      {
+        "id": "ef27a738-b729-428a-808c-87159ebe119f",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "227cc741-902f-45e7-8f81-41611e8eb6fd",
+        "circuit": {
+          "designation": "Küche Steckdosen",
+          "bmk": "-F3"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 0,
+          "slot": 11
+        },
+        "phases": [
+          "L1"
+        ]
+      },
+      {
+        "id": "0316ba6a-931b-4704-bb6e-ed776faca191",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "227cc741-902f-45e7-8f81-41611e8eb6fd",
+        "circuit": {
+          "designation": "Küche Arbeitsplatte",
+          "bmk": "-F4"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 0,
+          "slot": 12
+        },
+        "phases": [
+          "L2"
+        ]
+      },
+      {
+        "id": "a0191bef-3499-47de-8bdb-f377cd6db409",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "227cc741-902f-45e7-8f81-41611e8eb6fd",
+        "circuit": {
+          "designation": "Spülmaschine",
+          "bmk": "-F5"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 0,
+          "slot": 13
+        },
+        "phases": [
+          "L3"
+        ]
+      },
+      {
+        "id": "f7155cfe-4e82-4d6f-89ba-8526284b3243",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "227cc741-902f-45e7-8f81-41611e8eb6fd",
+        "circuit": {
+          "designation": "Kühlschrank",
+          "bmk": "-F6"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 0,
+          "slot": 14
+        },
+        "phases": [
+          "L1"
+        ]
+      },
+      {
+        "id": "c23e95e7-4bdb-4964-b4d9-ddc5a36061c4",
+        "label": "",
+        "poles": 3,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "227cc741-902f-45e7-8f81-41611e8eb6fd",
+        "circuit": {
+          "designation": "Herd",
+          "bmk": "-F7"
+        },
+        "teWidth": 3,
+        "placement": {
+          "row": 0,
+          "slot": 15
+        },
+        "phases": [
+          "L1",
+          "L2",
+          "L3"
+        ]
+      },
+      {
+        "id": "1b8c4bdc-e8b5-4448-8d43-6f3faf27e605",
+        "label": "",
+        "poles": 4,
+        "ratedCurrent": 40,
+        "residualCurrentMa": 30,
+        "rcdType": "A",
+        "kind": "rcd",
+        "upstreamId": "5065b086-4488-4a08-80b1-a4f1a5ab48d4",
+        "teWidth": 4,
+        "placement": {
+          "row": 1,
+          "slot": 0
+        },
+        "circuit": {
+          "designation": "",
+          "bmk": "-F8"
+        },
+        "phases": [
+          "L1",
+          "L2",
+          "L3"
+        ]
+      },
+      {
+        "id": "deacf644-a78b-4847-b667-327b421cf872",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "1b8c4bdc-e8b5-4448-8d43-6f3faf27e605",
+        "circuit": {
+          "designation": "Wohnen Steckdosen",
+          "bmk": "-F9"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 1,
+          "slot": 4
+        },
+        "phases": [
+          "L2"
+        ]
+      },
+      {
+        "id": "d6f4f049-2010-48b0-800c-b155f2dd1ae1",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 10,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "1b8c4bdc-e8b5-4448-8d43-6f3faf27e605",
+        "circuit": {
+          "designation": "Wohnen Licht",
+          "bmk": "-F10"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 1,
+          "slot": 5
+        },
+        "phases": [
+          "L3"
+        ]
+      },
+      {
+        "id": "bef81046-e612-486a-b9a6-632e08249a11",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "1b8c4bdc-e8b5-4448-8d43-6f3faf27e605",
+        "circuit": {
+          "designation": "Essen Steckdosen",
+          "bmk": "-F11"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 1,
+          "slot": 6
+        },
+        "phases": [
+          "L1"
+        ]
+      },
+      {
+        "id": "26a7c26c-2693-4af2-b737-ca195b3639f3",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "1b8c4bdc-e8b5-4448-8d43-6f3faf27e605",
+        "circuit": {
+          "designation": "Flur/Diele",
+          "bmk": "-F12"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 1,
+          "slot": 7
+        },
+        "phases": [
+          "L2"
+        ]
+      },
+      {
+        "id": "e1e5ad38-79ba-4e6a-98ae-d4e14502a522",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "1b8c4bdc-e8b5-4448-8d43-6f3faf27e605",
+        "circuit": {
+          "designation": "Außensteckdosen",
+          "bmk": "-F13"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 1,
+          "slot": 8
+        },
+        "phases": [
+          "L3"
+        ]
+      },
+      {
+        "id": "3079bc23-3624-4727-a597-b7d07d3216ff",
+        "label": "",
+        "poles": 4,
+        "ratedCurrent": 40,
+        "residualCurrentMa": 30,
+        "rcdType": "A",
+        "kind": "rcd",
+        "upstreamId": "5065b086-4488-4a08-80b1-a4f1a5ab48d4",
+        "teWidth": 4,
+        "placement": {
+          "row": 1,
+          "slot": 12
+        },
+        "circuit": {
+          "designation": "",
+          "bmk": "-F14"
+        },
+        "phases": [
+          "L1",
+          "L2",
+          "L3"
+        ]
+      },
+      {
+        "id": "d624edff-8f0d-4639-abbc-22cd5fd79521",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "3079bc23-3624-4727-a597-b7d07d3216ff",
+        "circuit": {
+          "designation": "Bad Steckdosen",
+          "bmk": "-F15"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 1,
+          "slot": 16
+        },
+        "phases": [
+          "L2"
+        ]
+      },
+      {
+        "id": "ff4cc6cb-0de1-42dc-a329-3684f4a10bf3",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 10,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "3079bc23-3624-4727-a597-b7d07d3216ff",
+        "circuit": {
+          "designation": "Bad Licht",
+          "bmk": "-F16"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 1,
+          "slot": 17
+        },
+        "phases": [
+          "L3"
+        ]
+      },
+      {
+        "id": "fd1c7384-495c-465f-a16b-9228db240d17",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "3079bc23-3624-4727-a597-b7d07d3216ff",
+        "circuit": {
+          "designation": "Waschmaschine",
+          "bmk": "-F17"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 1,
+          "slot": 18
+        },
+        "phases": [
+          "L1"
+        ]
+      },
+      {
+        "id": "6e37c544-a0f5-4e28-a673-960324dd38d9",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "3079bc23-3624-4727-a597-b7d07d3216ff",
+        "circuit": {
+          "designation": "Trockner",
+          "bmk": "-F18"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 1,
+          "slot": 19
+        },
+        "phases": [
+          "L2"
+        ]
+      },
+      {
+        "id": "8da6dd3b-d0a4-4ec0-bd43-7cb1e7d4f2ff",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "3079bc23-3624-4727-a597-b7d07d3216ff",
+        "circuit": {
+          "designation": "Heizung",
+          "bmk": "-F19"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 1,
+          "slot": 20
+        },
+        "phases": [
+          "L3"
+        ]
+      },
+      {
+        "id": "7ea6b730-ebd4-4df1-947c-a673b0eb7b35",
+        "label": "",
+        "poles": 4,
+        "ratedCurrent": 40,
+        "residualCurrentMa": 30,
+        "rcdType": "A",
+        "kind": "rcd",
+        "upstreamId": "5065b086-4488-4a08-80b1-a4f1a5ab48d4",
+        "teWidth": 4,
+        "placement": {
+          "row": 2,
+          "slot": 0
+        },
+        "circuit": {
+          "designation": "",
+          "bmk": "-F20"
+        },
+        "phases": [
+          "L1",
+          "L2",
+          "L3"
+        ]
+      },
+      {
+        "id": "75dc05b8-a0bd-471b-b0b1-1ec14967fde8",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "7ea6b730-ebd4-4df1-947c-a673b0eb7b35",
+        "circuit": {
+          "designation": "Schlafen",
+          "bmk": "-F21"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 2,
+          "slot": 4
+        },
+        "phases": [
+          "L1"
+        ]
+      },
+      {
+        "id": "7fa81798-c5c6-40de-9dfb-fbdb044becec",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "7ea6b730-ebd4-4df1-947c-a673b0eb7b35",
+        "circuit": {
+          "designation": "Kind 1",
+          "bmk": "-F22"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 2,
+          "slot": 5
+        },
+        "phases": [
+          "L2"
+        ]
+      },
+      {
+        "id": "870373a6-c89c-4b69-9239-5e1d7adfc05f",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "7ea6b730-ebd4-4df1-947c-a673b0eb7b35",
+        "circuit": {
+          "designation": "Kind 2",
+          "bmk": "-F23"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 2,
+          "slot": 6
+        },
+        "phases": [
+          "L3"
+        ]
+      },
+      {
+        "id": "8baeb965-4a9f-4476-9f36-a51f8e4ca6f0",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 16,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "7ea6b730-ebd4-4df1-947c-a673b0eb7b35",
+        "circuit": {
+          "designation": "Büro",
+          "bmk": "-F24"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 2,
+          "slot": 7
+        },
+        "phases": [
+          "L1"
+        ]
+      },
+      {
+        "id": "b05ca0c7-b108-48d0-aa53-ae119ae02914",
+        "label": "",
+        "poles": 1,
+        "ratedCurrent": 10,
+        "characteristic": "B",
+        "kind": "mcb",
+        "upstreamId": "7ea6b730-ebd4-4df1-947c-a673b0eb7b35",
+        "circuit": {
+          "designation": "OG Licht",
+          "bmk": "-F25"
+        },
+        "teWidth": 1,
+        "placement": {
+          "row": 2,
+          "slot": 8
+        },
+        "phases": [
+          "L2"
+        ]
+      },
+      {
+        "id": "1dec0e1c-b9f0-4081-88e4-0a88953929f1",
+        "label": "Klingeltrafo",
+        "poles": 1,
+        "kind": "bell_transformer",
+        "upstreamId": "1b8c4bdc-e8b5-4448-8d43-6f3faf27e605",
+        "teWidth": 2,
+        "placement": {
+          "row": 1,
+          "slot": 9
+        },
+        "circuit": {
+          "designation": "",
+          "bmk": "-T1"
+        },
+        "phases": [
+          "L1"
+        ]
+      }
+    ]
+  }
+}

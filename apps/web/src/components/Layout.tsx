@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
+import { flushOutbox } from '../offline/sync';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useAuth } from '../auth';
 import { useOnline } from './ui';
@@ -8,6 +10,11 @@ export function Layout() {
   const { me, logout } = useAuth();
   const online = useOnline();
   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW();
+
+  // Offline gesammelte Planänderungen beim Start und bei Wiederverbindung übertragen
+  useEffect(() => {
+    if (online) void flushOutbox();
+  }, [online]);
 
   return (
     <div className="app">

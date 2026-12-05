@@ -54,8 +54,8 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-      args: { VERSION: "${VP_VERSION:-0.1.0}" }
-    image: ${VP_IMAGE_PREFIX:-verteilerplaner}/verteilerplaner-api:${VP_VERSION:-0.1.0}
+      args: { VERSION: "${VP_VERSION:-0.2.0}" }
+    image: ${VP_IMAGE_PREFIX:-verteilerplaner}/verteilerplaner-api:${VP_VERSION:-0.2.0}
     container_name: verteilerplaner-api
     user: "${PUID:-99}:${PGID:-100}"
     environment:
@@ -81,8 +81,8 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-      args: { VERSION: "${VP_VERSION:-0.1.0}" }
-    image: ${VP_IMAGE_PREFIX:-verteilerplaner}/verteilerplaner-web:${VP_VERSION:-0.1.0}
+      args: { VERSION: "${VP_VERSION:-0.2.0}" }
+    image: ${VP_IMAGE_PREFIX:-verteilerplaner}/verteilerplaner-web:${VP_VERSION:-0.2.0}
     container_name: verteilerplaner-web
     environment:
       TZ: ${TZ:-Europe/Berlin}
@@ -97,7 +97,7 @@ services:
     <<: *common
     build:
       context: docker/backup
-    image: ${VP_IMAGE_PREFIX:-verteilerplaner}/verteilerplaner-backup:${VP_VERSION:-0.1.0}
+    image: ${VP_IMAGE_PREFIX:-verteilerplaner}/verteilerplaner-backup:${VP_VERSION:-0.2.0}
     container_name: verteilerplaner-backup
     user: "${PUID:-99}:${PGID:-100}"
     environment:

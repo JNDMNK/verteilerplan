@@ -1,6 +1,6 @@
 # Verteilerplaner – Architektur, Datenmodell, Docker-Struktur
 
-Stand: Etappe 1. Dieses Dokument beschreibt das Zielbild für alle Etappen; was schon umgesetzt
+Stand: Etappe 2. Dieses Dokument beschreibt das Zielbild für alle Etappen; was schon umgesetzt
 ist, steht jeweils in der Spalte „Etappe".
 
 ## 1. Überblick
@@ -146,8 +146,20 @@ nicht nur im Frontend ausgeblendet.
 * Ab Etappe 2: Änderungen am Plandokument gehen in eine **Outbox** (IndexedDB) mit `baseRevision`.
   Bei Verbindung: `PUT /api/projects/:id/plan { baseRevision, plan }`.
   Server antwortet `409 Conflict`, wenn jemand anderes inzwischen gespeichert hat →
-  Anwender wählt „meine Version übernehmen" oder „Serverstand laden" (die verworfene Fassung
-  wird als Version gesichert, nichts geht verloren).
+  Anwender wählt „Meine Version speichern" (der Serverstand wird vorher automatisch als
+  Version gesichert) oder „Serverstand übernehmen" (lokale Änderungen werden nach Rückfrage verworfen).
+  Umgesetzt in `apps/web/src/offline/sync.ts`; Autosave 1,5 s nach der letzten Änderung.
+
+## 4a. Planungslogik (Etappe 2, `packages/shared`)
+
+| Modul | Inhalt |
+|---|---|
+| `catalog.ts` | Standardbreiten in TE je Gerätetyp, Schrankserien, Rastermaße (Feld 250 mm/12 TE, Reihe 150 mm) |
+| `layout.ts` | automatische Anordnung (Einspeisung oben, FI-Gruppen zusammenhängend, kein Gerät über eine Feldgrenze), Drag & Drop (`moveDevice`), Einfügen neuer Geräte hinter ihre Gruppe (`ensureLayout`), Schrankvorschlag (`suggestEnclosure`) |
+| `rules.ts` | Plausibilitätshinweise: Platz/Reserve, fehlender ÜSS, ÜSS passend zur Netzform, FI im TN-C, max. 6 Kreise je FI, FI-Bemessungsstrom, Selektivität Hauptschalter/SLS ↔ LS, fehlender FI ≤ 30 mA, AFDD-Empfehlung, Phasenverteilung, doppelte BMK |
+| `planOps.ts` | Geräte anlegen/ändern/entfernen, BMK-Vergabe (-Q1, -F1 … in Einbaureihenfolge), Phasen verteilen, mitgelieferte Vorlagen |
+
+Eigene Vorlagen liegen in der Tabelle `templates` (Migration `002_templates.sql`).
 
 ## 5. Sicherheit
 
@@ -177,8 +189,8 @@ an `verteilerplaner-web:8080` weiter und `HTTP_PORT` muss nicht veröffentlicht 
 
 ## 7. Etappen
 
-1. **Grundgerüst** – Docker-Compose, Login/2FA, Benutzer, Rollen, Firmeneinstellungen, Projekte (CRUD, Duplizieren, Versionen), PWA-Hülle, Backup, Unraid/NPM-Doku
-2. Planung Unterverteiler (Assistent) + Aufbauzeichnung (SVG, Drag & Drop), TE-Berechnung, Plausibilitätsprüfung, Offline-Outbox
+1. **Grundgerüst** ✔ – Docker-Compose, Login/2FA, Benutzer, Rollen, Firmeneinstellungen, Projekte (CRUD, Duplizieren, Versionen), PWA-Hülle, Backup, Unraid/NPM-Doku
+2. **Planung Unterverteiler** – Assistent, Aufbauzeichnung (SVG, Drag & Drop), TE-Berechnung, Schrankvorschlag, Plausibilitätsprüfung, Vorlagen, Offline-Outbox ✔
 3. Stückliste, Faktor-Kalkulation, Arbeitszeit, Kundenansicht/Angebot, Freigabelink
 4. DATANORM 4/5-Import
 5. Export PDF/DXF/CSV + Streit-V.1-Schnittstelle (GAEB DA XML)

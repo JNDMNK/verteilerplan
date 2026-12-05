@@ -94,7 +94,7 @@ export default async function projectRoutes(app: FastifyInstance) {
         `INSERT INTO projects(number, name, customer, object_name, remark, distribution_type, plan, created_by, updated_by)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING id`,
         [number, body.name, JSON.stringify(body.customer), body.objectName, body.remark, body.distributionType,
-          JSON.stringify(emptyPlan(body.distributionType)), req.user!.id],
+          JSON.stringify(body.plan ? { ...body.plan, distributionType: body.distributionType } : emptyPlan(body.distributionType)), req.user!.id],
       );
       return rows[0].id as string;
     });

@@ -10,7 +10,7 @@ import { buildApp } from './app.js';
 import { createPool, migrate, type Db } from './db.js';
 import { loadConfig } from './config.js';
 import { hotp, totpStep } from './security/totp.js';
-import { emptyPlan } from '@vp/shared';
+import { BUILTIN_TEMPLATES, emptyPlan } from '@vp/shared';
 
 const DB_URL = process.env.TEST_DATABASE_URL;
 const H = { 'x-requested-with': 'verteilerplaner' };
@@ -171,6 +171,20 @@ describe.skipIf(!DB_URL)('API-Integration', () => {
 
     res = await app.inject({ method: 'GET', url: '/api/projects?q=müller', headers: auth });
     expect(res.json()).toHaveLength(2);
+  });
+
+  it('Vorlagen: speichern, Projekt aus Vorlage anlegen, doppelter Name abgelehnt', async () => {
+    const auth = { ...H, cookie: adminCookie };
+    const plan = BUILTIN_TEMPLATES[0]!.build();
+    let res = await app.inject({ method: 'POST', url: '/api/templates', headers: auth, payload: { name: 'Mein EFH', plan } });
+    expect(res.statusCode).toBe(201);
+    res = await app.inject({ method: 'POST', url: '/api/templates', headers: auth, payload: { name: 'mein efh', plan } });
+    expect(res.statusCode).toBe(409);
+    res = await app.inject({ method: 'GET', url: '/api/templates', headers: auth });
+    expect(res.json()[0].plan.devices.length).toBe(plan.devices.length);
+    res = await app.inject({ method: 'POST', url: '/api/projects', headers: auth, payload: { name: 'Aus Vorlage', plan } });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().plan.devices.length).toBe(plan.devices.length);
   });
 
   it('Logout beendet die Session', async () => {

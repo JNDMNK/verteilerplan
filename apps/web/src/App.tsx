@@ -7,6 +7,7 @@ import { LoginPage } from './pages/LoginPage';
 import { SetupPage } from './pages/SetupPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectPage } from './pages/ProjectPage';
+import { PlannerPage } from './pages/PlannerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
 
@@ -45,6 +46,7 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<ProjectsPage />} />
         <Route path="projekte/:id" element={<ProjectPage />} />
+        <Route path="projekte/:id/planung" element={<PlannerPage />} />
         <Route path="einstellungen" element={<SettingsPage />} />
         {me.permissions.usersManage && <Route path="benutzer" element={<UsersPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />

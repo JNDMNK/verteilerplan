@@ -18,7 +18,7 @@ FROM node:22-alpine
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="verteilerplaner-api" \
       org.opencontainers.image.version="${VERSION}" \
-      org.opencontainers.image.source="https://github.com/JNDMNK/verteilerplan-"
+      org.opencontainers.image.source="https://github.com/JNDMNK/verteilerplan"
 ENV NODE_ENV=production \
     APP_VERSION=${VERSION} \
     PORT=3000 \

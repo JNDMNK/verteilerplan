@@ -4,10 +4,14 @@ Selbst gehostete Web-App (PWA) für Elektromeister und Elektrofachbetriebe: Elek
 Auswahlmasken planen. Die App erzeugt daraus Aufbauzeichnung, Stückliste mit EK/VK und Angebot.
 Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und ist offline nutzbar.
 
-> **Stand: Etappe 1 (Grundgerüst).** Login mit 2FA, Benutzer und Rollen, Firmen- und
-> Kalkulationseinstellungen, Projekte (anlegen, duplizieren, archivieren, Versionen),
-> PWA-Hülle mit Offline-Lesezugriff, Docker-Stack mit täglichem Backup.
-> Planungsassistent und Aufbauzeichnung folgen in Etappe 2. Fahrplan: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#7-etappen).
+> **Stand: Etappe 2.**
+> * Etappe 1: Login mit 2FA, Benutzer und Rollen, Firmen- und Kalkulationseinstellungen, Projekte (anlegen, duplizieren,
+>   archivieren, Versionen), PWA, Docker-Stack mit täglichem Backup
+> * Etappe 2: **Planungsassistent für Unterverteiler** (Schrank, Hauptschalter/SLS, ÜSS, FI/LS/AFDD/FI-LS, Sonstiges,
+>   Reserve), **maßstäbliche Aufbauzeichnung mit Drag & Drop**, automatische Verteilung auf die Hutschienen,
+>   Schrankvorschlag, Plausibilitätshinweise, BMK-Vergabe, Phasenverteilung, Vorlagen, Offline-Bearbeitung mit Autosave
+>
+> Stückliste, Kalkulation und Angebot folgen in Etappe 3. Fahrplan: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#7-etappen).
 
 ---
 
@@ -64,11 +68,11 @@ Im Unraid-Terminal (Symbol `>_` oben rechts):
 ```bash
 mkdir -p /mnt/user/appdata/verteilerplaner
 cd /mnt/user/appdata/verteilerplaner
-git clone https://github.com/JNDMNK/verteilerplan-.git app
+git clone https://github.com/JNDMNK/verteilerplan.git app
 cd app
 ```
 
-> Das Repository ist privat? Dann `git clone https://<GITHUB-TOKEN>@github.com/JNDMNK/verteilerplan-.git app`
+> Das Repository ist privat? Dann `git clone https://<GITHUB-TOKEN>@github.com/JNDMNK/verteilerplan.git app`
 > verwenden, oder das ZIP von GitHub herunterladen und nach `/mnt/user/appdata/verteilerplaner/app` entpacken.
 
 ### Schritt 2: Konfiguration anlegen
@@ -156,8 +160,10 @@ proxy_request_buffering off;
    * **Administrator:** alles
    * **Planer:** Projekte bearbeiten. EK-Preise und Faktoren nur mit Haken „darf EK-Preise sehen“
    * **Nur Lesen:** Projekte ansehen
-5. Unter **Einstellungen → Firma & Briefkopf / Kalkulation** Firmendaten, Faktor, Stundensatz und MwSt. hinterlegen.
-6. Am Handy: Seite öffnen, dann **„Zum Home-Bildschirm“** (iOS, Safari) bzw. **„App installieren“** (Android, Chrome).
+5. Projekt anlegen → **Planung starten**: Vorlage wählen (z. B. „EFH Standard“) oder Schritt für Schritt planen.
+   Geräte in der Zeichnung per Finger oder Maus verschieben. Hinweise rechts bzw. im Reiter „Zeichnung“ beachten.
+6. Unter **Einstellungen → Firma & Briefkopf / Kalkulation** Firmendaten, Faktor, Stundensatz und MwSt. hinterlegen.
+7. Am Handy: Seite öffnen, dann **„Zum Home-Bildschirm“** (iOS, Safari) bzw. **„App installieren“** (Android, Chrome).
 
 ---
 

@@ -3,16 +3,16 @@
 <Container version="2">
   <Name>verteilerplaner-web</Name>
   <Repository>ghcr.io/jndmnk/verteilerplaner-web:latest</Repository>
-  <Registry>https://github.com/JNDMNK/verteilerplan-/pkgs/container/verteilerplaner-web</Registry>
+  <Registry>https://github.com/JNDMNK/verteilerplan/pkgs/container/verteilerplaner-web</Registry>
   <Network>verteilerplaner</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/JNDMNK/verteilerplan-</Support>
-  <Project>https://github.com/JNDMNK/verteilerplan-</Project>
+  <Support>https://github.com/JNDMNK/verteilerplan</Support>
+  <Project>https://github.com/JNDMNK/verteilerplan</Project>
   <Overview>Verteilerplaner – Planung von Elektroverteilern mit Stückliste und Angebot. Oberfläche (PWA). Im Nginx Proxy Manager auf diesen Port weiterleiten (HTTPS ist Pflicht für PWA/Offline).</Overview>
   <Category>Productivity: Tools:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
-  <Icon>https://raw.githubusercontent.com/JNDMNK/verteilerplan-/main/apps/web/public/icons/pwa-192.png</Icon>
+  <Icon>https://raw.githubusercontent.com/JNDMNK/verteilerplan/main/apps/web/public/icons/pwa-192.png</Icon>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <Config Name="WebUI-Port" Target="8080" Default="8088" Mode="tcp" Description="Ziel-Port für Nginx Proxy Manager" Type="Port" Display="always" Required="true" Mask="false">8088</Config>
   <Config Name="TZ" Target="TZ" Default="Europe/Berlin" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Berlin</Config>
