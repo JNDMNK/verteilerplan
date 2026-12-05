@@ -28,6 +28,8 @@ export function Layout() {
         </NavLink>
         <nav className="mainnav">
           <NavLink to="/" end>Projekte</NavLink>
+          <NavLink to="/angebote">Angebote</NavLink>
+          <NavLink to="/artikel">Artikel</NavLink>
           {me?.permissions.usersManage && <NavLink to="/benutzer">Benutzer</NavLink>}
           <NavLink to="/einstellungen">Einstellungen</NavLink>
         </nav>
@@ -48,8 +50,9 @@ export function Layout() {
       </main>
       <nav className="bottomnav" aria-label="Hauptnavigation">
         <NavLink to="/" end><span aria-hidden>▦</span>Projekte</NavLink>
-        {me?.permissions.usersManage && <NavLink to="/benutzer"><span aria-hidden>👥</span>Benutzer</NavLink>}
-        <NavLink to="/einstellungen"><span aria-hidden>⚙</span>Einstellungen</NavLink>
+        <NavLink to="/angebote"><span aria-hidden>€</span>Angebote</NavLink>
+        <NavLink to="/artikel"><span aria-hidden>☰</span>Artikel</NavLink>
+        <NavLink to="/einstellungen"><span aria-hidden>⚙</span>Mehr</NavLink>
       </nav>
     </div>
   );

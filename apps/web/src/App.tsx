@@ -10,6 +10,10 @@ import { ProjectPage } from './pages/ProjectPage';
 import { PlannerPage } from './pages/PlannerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
+import { ArticlesPage } from './pages/ArticlesPage';
+import { CalculationPage } from './pages/CalculationPage';
+import { OfferPage, OffersPage } from './pages/OfferPage';
+import { PublicOfferPage } from './pages/PublicOfferPage';
 
 export function App() {
   const { me, loading } = useAuth();
@@ -20,6 +24,15 @@ export function App() {
     retry: false,
     staleTime: Infinity,
   });
+
+  // Kundenansicht über Freigabelink: ohne Anmeldung
+  if (location.pathname.startsWith('/angebot/')) {
+    return (
+      <Routes>
+        <Route path="/angebot/:token" element={<PublicOfferPage />} />
+      </Routes>
+    );
+  }
 
   if (loading || (setup.isLoading && !me)) return <div className="splash">Lädt …</div>;
 
@@ -47,6 +60,10 @@ export function App() {
         <Route index element={<ProjectsPage />} />
         <Route path="projekte/:id" element={<ProjectPage />} />
         <Route path="projekte/:id/planung" element={<PlannerPage />} />
+        <Route path="projekte/:id/kalkulation" element={<CalculationPage />} />
+        <Route path="angebote" element={<OffersPage />} />
+        <Route path="angebote/:id" element={<OfferPage />} />
+        <Route path="artikel" element={<ArticlesPage />} />
         <Route path="einstellungen" element={<SettingsPage />} />
         {me.permissions.usersManage && <Route path="benutzer" element={<UsersPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />

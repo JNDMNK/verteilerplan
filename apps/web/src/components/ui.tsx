@@ -71,3 +71,33 @@ export function useOnline(): boolean {
 export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'ok' | 'warn' | 'error' | 'info' }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
 }
+
+/** Zahlenfeld mit deutschem Komma. Meldet die Zahl (oder undefined bei leer) bei jeder gültigen Eingabe. */
+export function DecimalInput({ value, onValue, ...props }: {
+  value: number | null | undefined; onValue: (n: number | undefined) => void;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const fmt = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
+  const [text, setText] = useState(fmt(value));
+  const focused = useRef(false);
+  useEffect(() => { if (!focused.current) setText(fmt(value)); }, [value]);
+  return (
+    <input
+      inputMode="decimal"
+      {...props}
+      value={text}
+      onFocus={(e) => { focused.current = true; props.onFocus?.(e); }}
+      onBlur={(e) => { focused.current = false; setText(fmt(value)); props.onBlur?.(e); }}
+      onChange={(e) => {
+        const t = e.target.value;
+        setText(t);
+        const v = t.trim().replace(/\./g, t.includes(',') ? '' : '.').replace(',', '.');
+        if (v === '') onValue(undefined);
+        else if (Number.isFinite(Number(v))) onValue(Number(v));
+      }}
+    />
+  );
+}
+
+export function DecimalField({ label, hint, ...props }: { label: string; hint?: ReactNode } & Parameters<typeof DecimalInput>[0]) {
+  return <Field label={label} hint={hint}>{(id) => <DecimalInput id={id} {...props} />}</Field>;
+}

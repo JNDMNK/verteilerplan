@@ -87,6 +87,7 @@ export default async function authRoutes(app: FastifyInstance) {
         usersManage: hasPermission(u, 'users.manage'),
         settingsManage: hasPermission(u, 'settings.manage'),
         pricesPurchase: hasPermission(u, 'prices.purchase'),
+        articlesManage: hasPermission(u, 'articles.manage'),
       },
       companyName: company.name,
       version: config.version,

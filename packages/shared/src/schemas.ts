@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { ROLES } from './roles.js';
 import { PlanDocumentSchema } from './plan.js';
+import { LaborSettingsSchema } from './calculation.js';
 
 export const EmailSchema = z.string().trim().toLowerCase().email('Ungültige E-Mail-Adresse').max(200);
 
@@ -109,6 +110,10 @@ export const CompanySettingsSchema = z.object({
   taxId: z.string().trim().max(50).default(''),
   bank: z.string().trim().max(300).default(''),
   offerFooter: z.string().trim().max(2000).default(''),
+  offerIntro: z.string().trim().max(2000).default('Sehr geehrte Damen und Herren,\n\nvielen Dank für Ihre Anfrage. Gerne bieten wir Ihnen die folgenden Leistungen an:'),
+  offerClosing: z.string().trim().max(2000).default('Wir würden uns über Ihren Auftrag freuen. Bei Fragen stehen wir Ihnen gerne zur Verfügung.'),
+  /** Logo als Data-URL (PNG/JPEG/WebP, max. ca. 300 KB) */
+  logo: z.string().max(420_000).regex(/^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$/, 'Logo: PNG, JPEG oder WebP').default(''),
 });
 export type CompanySettings = z.infer<typeof CompanySettingsSchema>;
 
@@ -121,6 +126,11 @@ export const CalculationSettingsSchema = z.object({
   offerValidityDays: z.number().int().min(1).max(365).default(30),
   /** Ab wie vielen Tagen ein Preisstand als veraltet gilt */
   priceMaxAgeDays: z.number().int().min(1).max(3650).default(90),
+  /** Kleinmaterial-Pauschale in % vom Material-EK (0 = aus) */
+  smallMaterialPercent: z.number().min(0).max(50).default(3),
+  /** Präfix der Angebotsnummer, z. B. A → A-2026-0001 */
+  offerNumberPrefix: z.string().trim().regex(/^[A-Za-z0-9-]{0,10}$/, 'nur Buchstaben, Ziffern, -').default('A'),
+  labor: LaborSettingsSchema.default(LaborSettingsSchema.parse({})),
 });
 export type CalculationSettings = z.infer<typeof CalculationSettingsSchema>;
 

@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
-import { CalculationSettingsSchema, CompanySettingsSchema, ROLE_LABELS, type CalculationSettings, type CompanySettings } from '@vp/shared';
+import { CalculationSettingsSchema, CompanySettingsSchema, DEVICE_KIND_LABELS, DEVICE_KINDS, ROLE_LABELS, type CalculationSettings, type CompanySettings } from '@vp/shared';
+import { Link } from 'react-router-dom';
 import { get, post, put } from '../api';
 import { useAuth } from '../auth';
-import { ErrorBox, TextArea, TextField } from '../components/ui';
+import { DecimalField, ErrorBox, Field, TextArea, TextField } from '../components/ui';
 import { PasswordHints } from '../components/PasswordHints';
 
 type Tab = 'profil' | 'firma' | 'kalkulation';
@@ -41,6 +42,7 @@ function ProfileTab() {
           <dt>EK-Preise sichtbar</dt><dd>{me?.permissions.pricesPurchase ? 'ja' : 'nein'}</dd>
           <dt>Version</dt><dd>{me?.version}</dd>
         </dl>
+        {me?.permissions.usersManage && <p><Link to="/benutzer" className="btn btn-small">Benutzer verwalten</Link></p>}
         <PasswordForm />
       </section>
       <TotpSection />
@@ -156,7 +158,23 @@ function CompanyTab() {
       <TextField label="Webseite" value={f.web} onChange={set('web')} />
       <TextField label="USt-IdNr. / Steuernummer" value={f.taxId} onChange={set('taxId')} />
       <TextField label="Bankverbindung" value={f.bank} onChange={set('bank')} />
-      <TextArea label="Angebots-Fußtext" value={f.offerFooter} onChange={set('offerFooter')} hint="Erscheint unter jedem Angebot (Zahlungsbedingungen etc.). Logo-Upload folgt in Etappe 3." />
+      <Field label="Logo (PNG, JPEG oder WebP, max. 300 KB)">{(id) => (
+        <div className="actions">
+          {f.logo && <img src={f.logo} alt="Logo" style={{ maxHeight: 60, maxWidth: 220, border: '1px solid var(--c-border)', borderRadius: 6, padding: 4 }} />}
+          <input id={id} type="file" accept="image/png,image/jpeg,image/webp" style={{ maxWidth: 260 }} onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            if (file.size > 300_000) { alert('Das Logo ist größer als 300 KB. Bitte verkleinern.'); return; }
+            const rd = new FileReader();
+            rd.onload = () => { setSaved(false); setF({ ...f, logo: String(rd.result) }); };
+            rd.readAsDataURL(file);
+          }} />
+          {f.logo && <button type="button" className="btn btn-small" onClick={() => setF({ ...f, logo: '' })}>Logo entfernen</button>}
+        </div>
+      )}</Field>
+      <TextArea label="Angebot: Einleitung" rows={4} value={f.offerIntro} onChange={set('offerIntro')} hint="Standardtext, im einzelnen Angebot änderbar." />
+      <TextArea label="Angebot: Schlusstext" value={f.offerClosing} onChange={set('offerClosing')} />
+      <TextArea label="Angebots-Fußtext" value={f.offerFooter} onChange={set('offerFooter')} hint="Erscheint unter jedem Angebot (Zahlungsbedingungen, Gewährleistung etc.)." />
       <ErrorBox error={m.error} />
       {saved && <div className="alert alert-ok">Gespeichert.</div>}
       <button className="btn btn-primary" disabled={m.isPending}>Speichern</button>
@@ -167,33 +185,54 @@ function CompanyTab() {
 function CalculationTab() {
   const s = useSettings();
   const qc = useQueryClient();
-  const [f, setF] = useState<Record<string, string> | null>(null);
+  const [f, setF] = useState<CalculationSettings | null>(null);
   const [saved, setSaved] = useState(false);
-  useEffect(() => {
-    if (s.data) {
-      const c = CalculationSettingsSchema.parse(s.data.calculation);
-      setF(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, String(v).replace('.', ',')])));
-    }
-  }, [s.data]);
+  useEffect(() => { if (s.data) setF(CalculationSettingsSchema.parse(s.data.calculation)); }, [s.data]);
   const m = useMutation({
-    mutationFn: () => put('/api/settings/calculation', Object.fromEntries(Object.entries(f!).map(([k, v]) => [k, Number(v.replace(',', '.'))]))),
-    onSuccess: () => { setSaved(true); void qc.invalidateQueries({ queryKey: ['settings'] }); },
+    mutationFn: () => put('/api/settings/calculation', CalculationSettingsSchema.parse(f)),
+    onSuccess: () => { setSaved(true); void qc.invalidateQueries({ queryKey: ['settings'] }); void qc.invalidateQueries({ queryKey: ['calculation'] }); },
   });
   if (!f) return <ErrorBox error={s.error} />;
-  const field = (k: string, label: string, hint?: string) => (
-    <TextField label={label} hint={hint} inputMode="decimal" value={f[k] ?? ''} onChange={(e) => { setSaved(false); setF({ ...f, [k]: e.target.value }); }} />
+  const num = (k: 'defaultFactor' | 'hourlyRate' | 'vatPercent' | 'offerValidityDays' | 'priceMaxAgeDays' | 'smallMaterialPercent', label: string, hint?: string) => (
+    <DecimalField label={label} hint={hint} value={f[k]} onValue={(v) => { setSaved(false); setF({ ...f, [k]: v ?? 0 }); }} />
+  );
+  const lab = (k: Exclude<keyof CalculationSettings['labor'], 'perDevice'>, label: string) => (
+    <DecimalField label={label} value={f.labor[k]} onValue={(v) => { setSaved(false); setF({ ...f, labor: { ...f.labor, [k]: v ?? 0 } }); }} />
   );
   return (
-    <form className="card form-grid narrow" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-      <h2>Kalkulation</h2>
-      {field('defaultFactor', 'Kalkulationsfaktor (VK = EK × Faktor)', 'Global; pro Warengruppe und Projekt überschreibbar (Etappe 3).')}
-      {field('hourlyRate', 'Stundensatz netto (€)')}
-      {field('vatPercent', 'Mehrwertsteuer (%)')}
-      {field('offerValidityDays', 'Angebotsgültigkeit (Tage)')}
-      {field('priceMaxAgeDays', 'Preisstand gilt als veraltet nach (Tagen)')}
+    <form className="form-grid" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+      <div className="grid-2">
+        <section className="card form-grid">
+          <h2>Preise</h2>
+          {num('defaultFactor', 'Kalkulationsfaktor (VK = EK × Faktor)', 'Standard. Warengruppen und Projekte können eigene Faktoren haben.')}
+          {num('hourlyRate', 'Stundensatz netto (€)')}
+          {num('vatPercent', 'Mehrwertsteuer (%)')}
+          {num('smallMaterialPercent', 'Kleinmaterial-Pauschale (% vom Material-EK)', '0 = keine Pauschale')}
+          {num('priceMaxAgeDays', 'Preisstand gilt als veraltet nach (Tagen)')}
+          {num('offerValidityDays', 'Angebotsgültigkeit (Tage)')}
+          <TextField label="Präfix Angebotsnummer" value={f.offerNumberPrefix} onChange={(e) => { setSaved(false); setF({ ...f, offerNumberPrefix: e.target.value }); }} hint={`Beispiel: ${f.offerNumberPrefix ? f.offerNumberPrefix + '-' : ''}${new Date().getFullYear()}-0001`} />
+        </section>
+        <section className="card form-grid">
+          <h2>Arbeitszeit (Richtwerte in Minuten)</h2>
+          <p className="muted small" style={{ margin: 0 }}>Montage und Verdrahtung je Gerät. Hat ein Artikel eine eigene Montagezeit, gilt diese.</p>
+          <div className="row-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+            {DEVICE_KINDS.map((k) => (
+              <DecimalField key={k} label={DEVICE_KIND_LABELS[k]} value={f.labor.perDevice[k]} onValue={(v) => { setSaved(false); setF({ ...f, labor: { ...f.labor, perDevice: { ...f.labor.perDevice, [k]: v ?? 0 } } }); }} />
+            ))}
+          </div>
+          <div className="row-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+            {lab('enclosureBase', 'Verteiler: Grundzeit')}
+            {lab('enclosurePerField', 'Verteiler: je Feld')}
+            {lab('flushPerField', 'Zuschlag UP/HW je Feld')}
+            {lab('perCircuit', 'Stromkreis anschließen')}
+            {lab('testingBase', 'Prüfung: Grundzeit')}
+            {lab('testingPerCircuit', 'Prüfung: je Stromkreis')}
+          </div>
+        </section>
+      </div>
       <ErrorBox error={m.error} />
       {saved && <div className="alert alert-ok">Gespeichert.</div>}
-      <button className="btn btn-primary" disabled={m.isPending}>Speichern</button>
+      <div><button className="btn btn-primary" disabled={m.isPending}>Speichern</button></div>
     </form>
   );
 }

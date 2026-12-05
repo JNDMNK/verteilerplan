@@ -161,6 +161,27 @@ nicht nur im Frontend ausgeblendet.
 
 Eigene Vorlagen liegen in der Tabelle `templates` (Migration `002_templates.sql`).
 
+## 4b. Kalkulation und Angebot (Etappe 3)
+
+| Modul | Inhalt |
+|---|---|
+| `packages/shared/src/articles.ts` | Artikel-Schemas, automatische Zuordnung Gerät → Artikel über Typ + Merkmale (Pole, Nennstrom, Charakteristik, FI-Typ, mA, ÜSS-Typ), Schrank über Felder/Reihen/Montageart, Zubehör über `accessoryKey`; CSV-Parser |
+| `packages/shared/src/calculation.ts` | Stückliste (gleiche Geräte = eine Position), Zubehör (Phasenschienen, Abdeckstreifen, N/PE-Klemmen, Einspeiseklemmen), Kleinmaterial %, Zusatzpositionen, Arbeitszeit (Verteiler, Geräte, Stromkreise, Prüfung), Montage separat oder im EP, Rabatt, MwSt; `redactCalculation` entfernt EK/Faktor/Marge |
+| `packages/shared/src/offers.ts` | Angebotsstatus, `OfferSnapshot` (nur Kundensicht) |
+| `apps/api/src/routes/articles.ts` | Artikel/Warengruppen-CRUD, CSV-Import mit Probelauf |
+| `apps/api/src/routes/offers.ts` | Projektkalkulation (`projects.calc`), Live-Berechnung, Angebote, Freigabelink |
+| `apps/api/src/routes/public.ts` | `/api/public/offers/:token` ansehen, annehmen/ablehnen (Rate-Limit 30 bzw. 5 pro Minute) |
+
+**Faktor-Reihenfolge:** Projekt-Gruppenfaktor → Projektfaktor → Warengruppenfaktor → Standardfaktor.
+
+**EK-Schutz:** Gerechnet wird auf dem Server. Ohne Recht `prices.purchase` liefert die API weder EK noch Faktoren noch
+Marge; beim Speichern der Projektkalkulation bleiben Faktor und EK-Werte unverändert (`mergeProtectedCalc`).
+Ein Angebot speichert die Kundensicht (`snapshot`) und die vollständige Kalkulation (`internal`) getrennt.
+
+**Freigabelink:** 24 Byte Zufall (base64url), in der DB nur SHA-256. Gültig bis Angebotsende (oder n Tage), widerrufbar,
+neu erzeugen macht den alten ungültig. Annahme nur im Status „versendet" und vor Ablauf, mit Name + Bestätigung;
+IP und Zeitpunkt werden gespeichert, das Projekt geht auf „Auftrag".
+
 ## 5. Sicherheit
 
 * Kein Standardpasswort: Ersteinrichtung nur mit `SETUP_TOKEN` aus der `.env`, solange kein Benutzer existiert.
@@ -191,7 +212,7 @@ an `verteilerplaner-web:8080` weiter und `HTTP_PORT` muss nicht veröffentlicht 
 
 1. **Grundgerüst** ✔ – Docker-Compose, Login/2FA, Benutzer, Rollen, Firmeneinstellungen, Projekte (CRUD, Duplizieren, Versionen), PWA-Hülle, Backup, Unraid/NPM-Doku
 2. **Planung Unterverteiler** – Assistent, Aufbauzeichnung (SVG, Drag & Drop), TE-Berechnung, Schrankvorschlag, Plausibilitätsprüfung, Vorlagen, Offline-Outbox ✔
-3. Stückliste, Faktor-Kalkulation, Arbeitszeit, Kundenansicht/Angebot, Freigabelink
+3. **Stückliste, Faktor-Kalkulation, Arbeitszeit, Kundenansicht/Angebot, Freigabelink** ✔
 4. DATANORM 4/5-Import
 5. Export PDF/DXF/CSV + Streit-V.1-Schnittstelle (GAEB DA XML)
 6. Großhändlervergleich + IDS-Connect/OCI

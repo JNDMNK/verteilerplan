@@ -4,14 +4,19 @@ Selbst gehostete Web-App (PWA) für Elektromeister und Elektrofachbetriebe: Elek
 Auswahlmasken planen. Die App erzeugt daraus Aufbauzeichnung, Stückliste mit EK/VK und Angebot.
 Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und ist offline nutzbar.
 
-> **Stand: Etappe 2.** Installation auf Unraid: [ein Container über den Docker-Tab](#installation-auf-unraid-einfach-empfohlen).
+> **Stand: Etappe 3.** Installation auf Unraid: [ein Container über den Docker-Tab](#installation-auf-unraid-einfach-empfohlen).
 > * Etappe 1: Login mit 2FA, Benutzer und Rollen, Firmen- und Kalkulationseinstellungen, Projekte (anlegen, duplizieren,
 >   archivieren, Versionen), PWA, Docker-Stack mit täglichem Backup
 > * Etappe 2: **Planungsassistent für Unterverteiler** (Schrank, Hauptschalter/SLS, ÜSS, FI/LS/AFDD/FI-LS, Sonstiges,
 >   Reserve), **maßstäbliche Aufbauzeichnung mit Drag & Drop**, automatische Verteilung auf die Hutschienen,
 >   Schrankvorschlag, Plausibilitätshinweise, BMK-Vergabe, Phasenverteilung, Vorlagen, Offline-Bearbeitung mit Autosave
 >
-> Stückliste, Kalkulation und Angebot folgen in Etappe 3. Fahrplan: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#7-etappen).
+> * Etappe 3: **Artikelstamm** (Warengruppen mit Faktor, CSV-Import, Beispiel-Artikelstamm), **Stückliste** mit automatischer
+>   Artikelzuordnung und Zubehör, **Kalkulation** (VK = EK × Faktor, Projekt-/Gruppenfaktor, Rabatt, Kleinmaterial,
+>   Arbeitszeit aus Richtwerten), **Kundenansicht ohne EK**, **Angebot** mit Logo/Briefkopf (Drucken/PDF über den Browser),
+>   **Freigabelink**: Kunde sieht das Angebot ohne Login und nimmt es online an
+>
+> DATANORM-Import folgt in Etappe 4, PDF/DXF/CSV-Export in Etappe 5. Fahrplan: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#7-etappen).
 
 ---
 
@@ -209,6 +214,18 @@ proxy_request_buffering off;
 
 ---
 
+## Erste Schritte nach der Installation
+
+1. **Einstellungen → Firma & Briefkopf:** Firmendaten, Logo, Angebotstexte und Fußtext (Zahlungsbedingungen).
+2. **Einstellungen → Kalkulation:** Faktor, Stundensatz, Kleinmaterial und die Richtzeiten je Gerät prüfen.
+3. **Artikel → CSV-Import:** eigene Artikelliste importieren oder zum Ausprobieren „Beispiel-Artikelstamm laden"
+   (Beispielpreise! Vor echten Angeboten durch eigene Preise ersetzen).
+4. Projekt anlegen → **Planung** → **Kalkulation öffnen** → **Angebot erstellen** → **Freigabelink erzeugen**
+   und dem Kunden schicken. Nimmt er online an, steht das Projekt auf „Auftrag".
+
+> Für den Freigabelink muss die App von außen erreichbar sein (Nginx Proxy Manager) und **PUBLIC_URL** gesetzt sein,
+> sonst enthält der Link die interne Adresse.
+
 ## Ersteinrichtung
 1. `https://verteiler.meine-firma.de` öffnen. Solange es keinen Benutzer gibt, erscheint die **Ersteinrichtung**.
 2. Den **Setup-Token** aus der `.env` eingeben, dazu Firmenname, eigenen Namen, E-Mail und ein sicheres Passwort.
@@ -230,7 +247,7 @@ proxy_request_buffering off;
 ```bash
 cd /mnt/user/appdata/verteilerplaner/app
 git pull
-# optional die Version in .env hochsetzen (VP_VERSION=0.2.0), damit alte Images erhalten bleiben
+# optional die Version in .env hochsetzen (VP_VERSION=0.3.0), damit alte Images erhalten bleiben
 docker compose up -d --build
 ```
 

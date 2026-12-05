@@ -48,4 +48,6 @@ export const localDb = new VpDb();
 /** Beim Abmelden: alle lokalen Daten löschen (Gerät kann geteilt sein). */
 export async function clearLocalData(): Promise<void> {
   await Promise.all([localDb.projects.clear(), localDb.lists.clear(), localDb.outbox.clear()]);
+  // zwischengespeicherte Kalkulationen (enthalten ggf. EK) entfernen
+  Object.keys(localStorage).filter((k) => k.startsWith('vp.calc.')).forEach((k) => localStorage.removeItem(k));
 }

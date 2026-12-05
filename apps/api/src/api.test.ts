@@ -187,6 +187,105 @@ describe.skipIf(!DB_URL)('API-Integration', () => {
     expect(res.json().plan.devices.length).toBe(plan.devices.length);
   });
 
+  it('Artikel, Kalkulation, Angebot und Freigabelink (EK nur mit Recht)', async () => {
+    const auth = { ...H, cookie: adminCookie };
+    // Artikel per CSV
+    const csv = 'Artikelnummer;Bezeichnung;Typ;EK;Preisstand;Warengruppe;Pole;Nennstrom;Charakteristik;FI-Typ;Fehlerstrom-mA;ÜSS-Typ;Felder;Reihen;Montageart\n' +
+      'LS-B16;LS B16 1-polig;LS;3,50;01.12.2026;Schutzgeräte;1;16;B;;;;;;\n' +
+      'LS-B10;LS B10 1-polig;LS;3,40;01.12.2026;Schutzgeräte;1;10;B;;;;;;\n' +
+      'FI-40;FI 40A 30mA Typ A 4p;FI;30;01.12.2026;Schutzgeräte;4;40;;A;30;;;;\n' +
+      'XX;Kaputt;Toaster;1;;;;;;;;;;;\n';
+    let res = await app.inject({ method: 'POST', url: '/api/articles/import', headers: auth, payload: { csv, dryRun: true } });
+    expect(res.json()).toMatchObject({ dryRun: true, created: 3, errorCount: 1 });
+    res = await app.inject({ method: 'GET', url: '/api/articles', headers: auth });
+    expect(res.json()).toHaveLength(0);
+    res = await app.inject({ method: 'POST', url: '/api/articles/import', headers: auth, payload: { csv } });
+    expect(res.json()).toMatchObject({ created: 3, updated: 0, groupsCreated: 1 });
+    res = await app.inject({ method: 'POST', url: '/api/articles/import', headers: auth, payload: { csv } });
+    expect(res.json()).toMatchObject({ created: 0, updated: 3 });
+    res = await app.inject({ method: 'GET', url: '/api/articles?q=LS-B16', headers: auth });
+    expect(res.json()[0]).toMatchObject({ purchasePrice: 3.5, salesPrice: 4.55, priceDate: '2026-12-01', groupName: 'Schutzgeräte' });
+
+    // Leser sieht keinen EK, darf keine Artikel anlegen (vorher Sperre aus dem Sperr-Test aufheben)
+    const users = (await app.inject({ method: 'GET', url: '/api/users', headers: auth })).json();
+    const lisa = users.find((u: any) => u.email === 'lisa@muster.de');
+    await app.inject({ method: 'PATCH', url: `/api/users/${lisa.id}`, headers: auth, payload: { unlock: true } });
+    res = await app.inject({ method: 'POST', url: '/api/auth/login', headers: H, payload: { email: 'lisa@muster.de', password: 'Nur-Lesen-Zugang-1' } });
+    const leser = { ...H, cookie: cookieOf(res) };
+    res = await app.inject({ method: 'GET', url: '/api/articles?q=LS-B16', headers: leser });
+    expect(res.json()[0].purchasePrice).toBeUndefined();
+    expect(res.json()[0].salesPrice).toBe(4.55);
+    res = await app.inject({ method: 'POST', url: '/api/articles', headers: leser, payload: { name: 'X', kind: 'mcb' } });
+    expect(res.statusCode).toBe(403);
+
+    // Projekt aus Vorlage + Projektfaktor
+    res = await app.inject({ method: 'POST', url: '/api/projects', headers: auth, payload: { name: 'EFH Kalkulation', plan: BUILTIN_TEMPLATES[0]!.build(), customer: { name: 'Familie Kunde' } } });
+    const pid = res.json().id;
+    res = await app.inject({ method: 'PUT', url: `/api/projects/${pid}/calc`, headers: auth, payload: { factor: 2, discountPercent: 5, items: [{ id: 'fahrt', name: 'Anfahrt', qty: 1, unit: 'psch', purchasePrice: 20 }] } });
+    expect(res.statusCode).toBe(200);
+    res = await app.inject({ method: 'GET', url: `/api/projects/${pid}/calculation`, headers: auth });
+    const calc = res.json().calculation;
+    const b16 = calc.positions.find((p: any) => p.articleNumber === 'LS-B16');
+    expect(b16).toMatchObject({ purchasePrice: 3.5, factor: 2, salesPrice: 7 });
+    expect(calc.positions.find((p: any) => p.name === 'Anfahrt').salesPrice).toBe(40);
+    expect(calc.materialPurchase).toBeGreaterThan(0);
+    // Leser: gleiche VK, aber keine EK/Faktor – und darf Kalkulation nicht ändern
+    res = await app.inject({ method: 'GET', url: `/api/projects/${pid}/calculation`, headers: leser });
+    const lc = res.json().calculation;
+    expect(JSON.stringify(lc)).not.toMatch(/purchasePrice|"factor"|materialPurchase/);
+    expect(lc.net).toBe(calc.net);
+    res = await app.inject({ method: 'GET', url: `/api/projects/${pid}/calc`, headers: leser });
+    expect(res.json().factor).toBeUndefined();
+    res = await app.inject({ method: 'PUT', url: `/api/projects/${pid}/calc`, headers: leser, payload: { factor: 1 } });
+    expect(res.statusCode).toBe(403);
+
+    // Angebot
+    res = await app.inject({ method: 'POST', url: `/api/projects/${pid}/offers`, headers: auth, payload: {} });
+    expect(res.statusCode).toBe(201);
+    const offer = res.json();
+    expect(offer.number).toMatch(/^A-\d{4}-0001$/);
+    expect(offer.status).toBe('entwurf');
+    expect(offer.net).toBe(calc.net);
+    expect(JSON.stringify(offer.snapshot)).not.toMatch(/purchasePrice|"factor"|materialPurchase/);
+    expect(offer.internal.materialPurchase).toBeGreaterThan(0);
+    res = await app.inject({ method: 'GET', url: `/api/projects/${pid}`, headers: auth });
+    expect(res.json().status).toBe('angebot');
+    res = await app.inject({ method: 'GET', url: `/api/offers/${offer.id}`, headers: leser });
+    expect(res.json().internal).toBeUndefined();
+    res = await app.inject({ method: 'PATCH', url: `/api/offers/${offer.id}`, headers: auth, payload: { intro: 'Sehr geehrte Familie Kunde,' } });
+    expect(res.json().snapshot.intro).toBe('Sehr geehrte Familie Kunde,');
+
+    // Freigabelink
+    res = await app.inject({ method: 'POST', url: `/api/offers/${offer.id}/share`, headers: auth, payload: {} });
+    const { url } = res.json();
+    expect(url).toMatch(/^https:\/\/vp\.example\.de\/angebot\/[A-Za-z0-9_-]+$/);
+    const token = url.split('/').pop();
+    res = await app.inject({ method: 'GET', url: `/api/public/offers/${token}` });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ status: 'versendet', expired: false, snapshot: { customer: { name: 'Familie Kunde' }, intro: 'Sehr geehrte Familie Kunde,' } });
+    expect(JSON.stringify(res.json())).not.toMatch(/purchasePrice|"factor"|materialPurchase|internal/);
+    // Versendet → Texte eingefroren
+    res = await app.inject({ method: 'PATCH', url: `/api/offers/${offer.id}`, headers: auth, payload: { intro: 'X' } });
+    expect(res.statusCode).toBe(409);
+    // falscher Token
+    res = await app.inject({ method: 'GET', url: `/api/public/offers/${'a'.repeat(32)}` });
+    expect(res.statusCode).toBe(404);
+    // Annahme ohne Bestätigung abgelehnt, mit Bestätigung angenommen
+    res = await app.inject({ method: 'POST', url: `/api/public/offers/${token}/respond`, payload: { decision: 'accept', name: 'Erika Kunde' } });
+    expect(res.statusCode).toBe(400);
+    res = await app.inject({ method: 'POST', url: `/api/public/offers/${token}/respond`, payload: { decision: 'accept', name: 'Erika Kunde', confirm: true } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ status: 'angenommen', respondedName: 'Erika Kunde' });
+    res = await app.inject({ method: 'POST', url: `/api/public/offers/${token}/respond`, payload: { decision: 'decline', name: 'Erika Kunde' } });
+    expect(res.statusCode).toBe(409);
+    res = await app.inject({ method: 'GET', url: `/api/projects/${pid}`, headers: auth });
+    expect(res.json().status).toBe('auftrag');
+    // Link widerrufen
+    res = await app.inject({ method: 'DELETE', url: `/api/offers/${offer.id}/share`, headers: auth });
+    res = await app.inject({ method: 'GET', url: `/api/public/offers/${token}` });
+    expect(res.statusCode).toBe(404);
+  });
+
   it('Logout beendet die Session', async () => {
     const res = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { ...H, cookie: adminCookie } });
     expect(res.statusCode).toBe(200);

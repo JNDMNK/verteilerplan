@@ -1,6 +1,6 @@
 /**
  * Projektdetail: Stammdaten bearbeiten, Status, Versionen, Duplizieren, Archivieren.
- * Die eigentliche Planung (Assistent + Aufbauzeichnung) folgt in Etappe 2.
+ * Von hier aus: Planung (Assistent + Zeichnung), Kalkulation und Angebote.
  */
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -13,6 +13,7 @@ import { fetchProject } from '../offline/cached';
 import { Badge, ErrorBox, Modal, Select, TextArea, TextField } from '../components/ui';
 import { fmtDateTime } from '../format';
 import type { Project, ProjectVersion } from '../types';
+import { OfferList, type OfferListItem } from './OfferPage';
 
 export function ProjectPage() {
   const { id = '' } = useParams();
@@ -21,6 +22,7 @@ export function ProjectPage() {
   const navigate = useNavigate();
   const canWrite = !!me?.permissions.projectsWrite;
   const q = useQuery({ queryKey: ['project', id], queryFn: () => fetchProject(id) });
+  const offers = useQuery({ queryKey: ['offers', 'project', id], queryFn: () => get<OfferListItem[]>(`/api/projects/${id}/offers`), enabled: !q.data?.offline });
   const versions = useQuery({ queryKey: ['versions', id], queryFn: () => get<ProjectVersion[]>(`/api/projects/${id}/versions`), enabled: !q.data?.offline });
 
   const p = q.data?.data;
@@ -142,6 +144,16 @@ export function ProjectPage() {
         ) : (
           <p className="muted">Noch nichts geplant. Der Assistent führt durch Schrank, Hauptschalter, ÜSS, Schutzgeräte und Reserve.</p>
         )}
+      </section>
+
+      <section className="card">
+        <div className="section-head">
+          <h2>Kalkulation &amp; Angebote</h2>
+          {p.plan.devices.length > 0 && <Link to={`/projekte/${p.id}/kalkulation`} className="btn btn-primary">Kalkulation öffnen</Link>}
+        </div>
+        {!p.plan.devices.length ? <p className="muted">Nach der Planung entstehen hier Stückliste, Kalkulation und Angebot.</p>
+          : offers.data?.length ? <OfferList offers={offers.data} />
+          : <p className="muted">Noch kein Angebot. In der Kalkulation Preise prüfen und „Angebot erstellen" wählen.</p>}
       </section>
 
       <section className="card">

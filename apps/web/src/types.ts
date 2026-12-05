@@ -7,7 +7,7 @@ export interface Me {
   role: Role;
   canSeePurchasePrices: boolean;
   totpEnabled: boolean;
-  permissions: { projectsWrite: boolean; usersManage: boolean; settingsManage: boolean; pricesPurchase: boolean };
+  permissions: { projectsWrite: boolean; usersManage: boolean; settingsManage: boolean; pricesPurchase: boolean; articlesManage: boolean };
   companyName: string;
   version: string;
 }
