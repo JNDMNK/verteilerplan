@@ -95,7 +95,8 @@ for i in $(seq 1 60); do
 done
 
 # --- nginx -------------------------------------------------------------------
-as_user nginx -e stderr -p /tmp -c /etc/verteilerplaner/nginx.conf -g 'daemon off;' &
+# Master als root (darf auf stderr schreiben), Worker laufen als PUID/PGID
+nginx -c /etc/verteilerplaner/nginx.conf -g "daemon off; user $USER_NAME $GROUP_NAME;" &
 PIDS+=($!)
 
 # --- Backup ------------------------------------------------------------------
