@@ -3,6 +3,7 @@
  * und rechnet über `calculate()` aus packages/shared.
  */
 import {
+  netUnitPrice, type SupplierArticle,
   calculate, migratePlan, ProjectCalcSchema, type Article, type CalcContext, type CalculationResult, type ProjectCalc,
 } from '@vp/shared';
 import type { Queryable } from './db.js';
@@ -19,7 +20,7 @@ export function rowToArticle(r: Record<string, any>, defaultFactor: number, with
     salesPrice: unitEk == null ? null : Math.round(unitEk * factor * 100) / 100,
     groupName: r.group_name ?? null, updatedAt: r.updated_at,
   };
-  if (withPurchase) a.purchasePrice = r.purchase_price;
+  if (withPurchase) { a.purchasePrice = r.purchase_price; a.priceSource = r.price_source ?? ''; }
   return a;
 }
 
@@ -56,4 +57,22 @@ export function parseCalc(raw: unknown): ProjectCalc {
 
 export async function calculateProject(db: Queryable, project: { plan: unknown; calc: unknown }): Promise<CalculationResult> {
   return calculate(migratePlan(project.plan), parseCalc(project.calc), await loadCalcContext(db));
+}
+
+export const SELECT_SUPPLIER_ARTICLES = `SELECT sa.*, d.percent AS discount_percent, a.name AS article_name, a.number AS article_number,
+       s.name AS supplier_name
+  FROM supplier_articles sa
+  JOIN suppliers s ON s.id = sa.supplier_id
+  LEFT JOIN supplier_discounts d ON d.supplier_id = sa.supplier_id AND d.code = sa.discount_group
+  LEFT JOIN articles a ON a.id = sa.article_id`;
+
+export function rowToSupplierArticle(r: Record<string, any>): SupplierArticle & { supplierName: string } {
+  const discount = r.discount_percent ?? null;
+  return {
+    id: r.id, supplierId: r.supplier_id, supplierName: r.supplier_name, number: r.number, name: r.name, unit: r.unit, ean: r.ean,
+    matchcode: r.matchcode, priceKind: r.price_kind, price: r.price, priceUnit: r.price_unit, discountGroup: r.discount_group,
+    productGroup: r.product_group, priceDate: r.price_date ? toIsoDate(r.price_date) : null, discountPercent: discount,
+    netUnitPrice: netUnitPrice({ price: r.price, priceKind: r.price_kind, priceUnit: r.price_unit }, discount),
+    articleId: r.article_id, articleName: r.article_name ?? null, articleNumber: r.article_number ?? null,
+  };
 }

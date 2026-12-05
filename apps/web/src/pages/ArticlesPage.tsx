@@ -3,17 +3,20 @@
  * EK und Faktoren nur mit Recht „EK-Preise sehen"; Pflege mit Recht „Artikel pflegen".
  */
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ACCESSORY_KEYS, ACCESSORY_LABELS, ARTICLE_CSV_COLUMNS, ARTICLE_KIND_LABELS, ARTICLE_KINDS, ArticleInputSchema, MOUNTING_LABELS,
-  MOUNTING_TYPES, type Article, type ArticleGroup, type ArticleInput, type ArticleKind,
+  MOUNTING_TYPES, type Article, type SupplierArticle, type ArticleGroup, type ArticleInput, type ArticleKind,
 } from '@vp/shared';
 import { del, get, post, put } from '../api';
 import { useAuth } from '../auth';
 import { Badge, DecimalField, ErrorBox, Field, Modal, Select, TextArea, TextField } from '../components/ui';
 import { fmtEur, fmtIsoDate } from '../format';
+import { SupplierList } from './SuppliersPage';
 
-type Tab = 'artikel' | 'gruppen' | 'import';
+type Tab = 'artikel' | 'gruppen' | 'grosshaendler' | 'import';
+const TABS: Tab[] = ['artikel', 'gruppen', 'grosshaendler', 'import'];
 
 export function attributeSummary(a: Pick<Article, 'kind' | 'attributes' | 'teWidth'>): string {
   const t = a.attributes;
@@ -37,7 +40,9 @@ export function isPriceOld(date: string | null | undefined, maxDays = 90): boole
 
 export function ArticlesPage() {
   const { me } = useAuth();
-  const [tab, setTab] = useState<Tab>('artikel');
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = TABS.includes(params.get('tab') as Tab) ? (params.get('tab') as Tab) : 'artikel';
+  const setTab = (t: Tab) => setParams(t === 'artikel' ? {} : { tab: t }, { replace: true });
   const manage = !!me?.permissions.articlesManage;
   return (
     <div>
@@ -50,10 +55,12 @@ export function ArticlesPage() {
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'artikel'} onClick={() => setTab('artikel')}>Artikel</button>
         <button role="tab" aria-selected={tab === 'gruppen'} onClick={() => setTab('gruppen')}>Warengruppen</button>
+        {manage && <button role="tab" aria-selected={tab === 'grosshaendler'} onClick={() => setTab('grosshaendler')}>Großhändler</button>}
         {manage && <button role="tab" aria-selected={tab === 'import'} onClick={() => setTab('import')}>CSV-Import</button>}
       </div>
       {tab === 'artikel' && <ArticleList manage={manage} />}
       {tab === 'gruppen' && <GroupList manage={manage} />}
+      {tab === 'grosshaendler' && manage && <SupplierList />}
       {tab === 'import' && manage && <ImportTab />}
     </div>
   );
@@ -256,6 +263,7 @@ function ArticleDialog({ article, readOnly, onClose }: { article: Article | null
         <TextArea label="Notiz" value={f.notes} onChange={(e) => set('notes', e.target.value)} />
         <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => set('active', e.target.checked)} /> aktiv (wird in der Kalkulation verwendet)</label>
       </fieldset>
+      {ek && article && <SupplierPrices article={article} onUse={readOnly ? undefined : (p) => { set('purchasePrice', p.price); set('priceUnit', p.unit); set('priceDate', p.date); }} />}
       <ErrorBox error={save.error ?? remove.error} />
     </Modal>
   );
@@ -356,7 +364,7 @@ function ImportTab() {
       <p className="muted small">
         Semikolon-getrennt, deutsche Zahlen (3,45), erste Zeile mit Spaltennamen. Pflicht: <b>Bezeichnung</b> und <b>Typ</b>
         (LS, FI, FI/LS, AFDD, HS, SLS, ÜSS, Schütz, Schrank, Zubehör …). Vorhandene Artikel werden über Artikelnummer, Hersteller + Hersteller-Nr.
-        oder EAN erkannt und aktualisiert. DATANORM folgt in Etappe 4.
+        oder EAN erkannt und aktualisiert. DATANORM-Dateien der Großhändler im Tab „Großhändler" einlesen.
       </p>
       <div className="actions">
         <a className="btn btn-small" download="artikel-vorlage.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(template)}`}>Vorlage herunterladen</a>
@@ -380,6 +388,34 @@ function ImportTab() {
           {result.created + result.updated} Artikel jetzt importieren
         </button>
       )}
+    </section>
+  );
+}
+
+/** Händlerpreise eines Artikels (aus DATANORM), günstigster zuerst */
+function SupplierPrices({ article, onUse }: { article: Article; onUse?: (p: { price: number; unit: number; date: string | null }) => void }) {
+  const q = useQuery({
+    queryKey: ['articles', article.id, 'supplier-prices'],
+    queryFn: () => get<(SupplierArticle & { supplierName: string })[]>(`/api/articles/${article.id}/supplier-prices`),
+  });
+  if (!q.data?.length) return article.priceSource ? <p className="hint">EK-Herkunft: {article.priceSource}</p> : null;
+  const list = [...q.data].sort((a, b) => (a.netUnitPrice ?? Infinity) - (b.netUnitPrice ?? Infinity));
+  return (
+    <section className="supplier-prices">
+      <h3>Großhändlerpreise</h3>
+      {article.priceSource && <p className="hint">EK-Herkunft: {article.priceSource}</p>}
+      <table className="table">
+        <tbody>
+          {list.map((p) => (
+            <tr key={p.id}>
+              <td>{p.supplierName}<div className="small muted">Nr. {p.number}{p.priceDate && ` · Stand ${fmtIsoDate(p.priceDate)}`}</div></td>
+              <td className="right"><b>{p.netUnitPrice == null ? '–' : fmtEur(p.netUnitPrice)}</b>
+                <div className="small muted">{p.priceKind === 'net' ? 'netto' : `Liste ${p.price == null ? '–' : fmtEur(p.price / (p.priceUnit || 1))}${p.discountPercent ? ` −${p.discountPercent} %` : ''}`}</div></td>
+              {onUse && <td className="right">{p.netUnitPrice != null && <button type="button" className="btn btn-small" onClick={() => onUse({ price: Math.round(p.netUnitPrice! * p.priceUnit * 10000) / 10000, unit: p.priceUnit, date: p.priceDate })}>übernehmen</button>}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

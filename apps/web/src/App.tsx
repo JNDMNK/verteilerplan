@@ -11,6 +11,7 @@ import { PlannerPage } from './pages/PlannerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
 import { ArticlesPage } from './pages/ArticlesPage';
+import { SupplierPage } from './pages/SuppliersPage';
 import { CalculationPage } from './pages/CalculationPage';
 import { OfferPage, OffersPage } from './pages/OfferPage';
 import { PublicOfferPage } from './pages/PublicOfferPage';
@@ -64,6 +65,7 @@ export function App() {
         <Route path="angebote" element={<OffersPage />} />
         <Route path="angebote/:id" element={<OfferPage />} />
         <Route path="artikel" element={<ArticlesPage />} />
+        <Route path="artikel/grosshaendler/:id" element={<SupplierPage />} />
         <Route path="einstellungen" element={<SettingsPage />} />
         {me.permissions.usersManage && <Route path="benutzer" element={<UsersPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />

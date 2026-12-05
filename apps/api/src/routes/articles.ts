@@ -11,7 +11,7 @@ import { HttpError, notFound } from '../errors.js';
 import { tx, type Queryable } from '../db.js';
 import { audit } from '../audit.js';
 import { getCalculation } from '../settingsStore.js';
-import { rowToArticle, SELECT_ARTICLES } from '../calcService.js';
+import { rowToArticle, rowToSupplierArticle, SELECT_ARTICLES, SELECT_SUPPLIER_ARTICLES } from '../calcService.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const checkId = (id: string, what = 'Artikel') => { if (!UUID.test(id)) throw notFound(what); };
@@ -30,19 +30,21 @@ function uniqueError(err: unknown): never {
   throw err;
 }
 
-async function insertArticle(c: Queryable, a: ArticleInput, userId: string): Promise<string> {
+export async function insertArticle(c: Queryable, a: ArticleInput, userId: string, source = 'manuell'): Promise<string> {
   const { rows } = await c.query(
-    `INSERT INTO articles(${COLS.join(', ')}, created_by, updated_by)
-     VALUES (${COLS.map((_, i) => `$${i + 1}`).join(', ')}, $${COLS.length + 1}, $${COLS.length + 1}) RETURNING id`,
-    [...values(a), userId]);
+    `INSERT INTO articles(${COLS.join(', ')}, created_by, updated_by, price_source)
+     VALUES (${COLS.map((_, i) => `$${i + 1}`).join(', ')}, $${COLS.length + 1}, $${COLS.length + 1}, $${COLS.length + 2}) RETURNING id`,
+    [...values(a), userId, a.purchasePrice == null ? '' : source]);
   return rows[0].id;
 }
 
-async function updateArticle(c: Queryable, id: string, a: ArticleInput, userId: string): Promise<boolean> {
+async function updateArticle(c: Queryable, id: string, a: ArticleInput, userId: string, source = 'manuell'): Promise<boolean> {
+  const priceIdx = COLS.indexOf('purchase_price') + 2;
   const res = await c.query(
-    `UPDATE articles SET ${COLS.map((col, i) => `${col} = $${i + 2}`).join(', ')}, updated_by = $${COLS.length + 2}, updated_at = now()
+    `UPDATE articles SET price_source = CASE WHEN purchase_price IS DISTINCT FROM $${priceIdx}::numeric THEN $${COLS.length + 3} ELSE price_source END,
+            ${COLS.map((col, i) => `${col} = $${i + 2}`).join(', ')}, updated_by = $${COLS.length + 2}, updated_at = now()
       WHERE id = $1`,
-    [id, ...values(a), userId]);
+    [id, ...values(a), userId, source]);
   return !!res.rowCount;
 }
 
@@ -82,6 +84,13 @@ export default async function articleRoutes(app: FastifyInstance) {
     const { rows } = await db.query(`${SELECT_ARTICLES} WHERE a.id = $1`, [req.params.id]);
     if (!rows[0]) throw notFound('Artikel');
     return rowToArticle(rows[0], defaultFactor, hasPermission(req.user!, 'prices.purchase'));
+  });
+
+  /** Preise der Großhändler für diesen Artikel (nur mit EK-Recht) */
+  app.get<{ Params: { id: string } }>('/api/articles/:id/supplier-prices', { preHandler: app.requirePermission('prices.purchase') }, async (req) => {
+    checkId(req.params.id);
+    const { rows } = await db.query(`${SELECT_SUPPLIER_ARTICLES} WHERE sa.article_id = $1 ORDER BY s.name`, [req.params.id]);
+    return rows.map(rowToSupplierArticle);
   });
 
   app.post('/api/articles', manage, async (req, reply) => {
@@ -138,8 +147,8 @@ export default async function articleRoutes(app: FastifyInstance) {
             [a.manufacturer, a.manufacturerNumber])).rows[0]?.id;
         }
         if (!existing && a.ean) existing = (await c.query('SELECT id FROM articles WHERE ean = $1 LIMIT 1', [a.ean])).rows[0]?.id;
-        if (existing) { await updateArticle(c, existing, a, req.user!.id); updated++; }
-        else { await insertArticle(c, a, req.user!.id); created++; }
+        if (existing) { await updateArticle(c, existing, a, req.user!.id, 'CSV-Import'); updated++; }
+        else { await insertArticle(c, a, req.user!.id, 'CSV-Import'); created++; }
       }
       if (dryRun) throw new DryRun();
     }).catch((err) => { if (!(err instanceof DryRun)) uniqueError(err); });

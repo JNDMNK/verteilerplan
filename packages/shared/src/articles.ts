@@ -85,6 +85,8 @@ export type ArticleInput = z.infer<typeof ArticleInputSchema>;
 export interface Article extends Omit<ArticleInput, 'purchasePrice'> {
   id: string;
   purchasePrice?: number | null;
+  /** Herkunft des EK (manuell, CSV-Import, Großhändler …) – nur mit EK-Recht */
+  priceSource?: string;
   /** VK je Einheit mit Warengruppen- bzw. Standardfaktor (ohne Projektfaktor) */
   salesPrice: number | null;
   groupName: string | null;

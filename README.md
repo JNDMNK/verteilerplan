@@ -4,7 +4,7 @@ Selbst gehostete Web-App (PWA) für Elektromeister und Elektrofachbetriebe: Elek
 Auswahlmasken planen. Die App erzeugt daraus Aufbauzeichnung, Stückliste mit EK/VK und Angebot.
 Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und ist offline nutzbar.
 
-> **Stand: Etappe 3.** Installation auf Unraid: [ein Container über den Docker-Tab](#installation-auf-unraid-einfach-empfohlen).
+> **Stand: Etappe 4.** Installation auf Unraid: [ein Container über den Docker-Tab](#installation-auf-unraid-einfach-empfohlen).
 > * Etappe 1: Login mit 2FA, Benutzer und Rollen, Firmen- und Kalkulationseinstellungen, Projekte (anlegen, duplizieren,
 >   archivieren, Versionen), PWA, Docker-Stack mit täglichem Backup
 > * Etappe 2: **Planungsassistent für Unterverteiler** (Schrank, Hauptschalter/SLS, ÜSS, FI/LS/AFDD/FI-LS, Sonstiges,
@@ -16,7 +16,11 @@ Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und 
 >   Arbeitszeit aus Richtwerten), **Kundenansicht ohne EK**, **Angebot** mit Logo/Briefkopf (Drucken/PDF über den Browser),
 >   **Freigabelink**: Kunde sieht das Angebot ohne Login und nimmt es online an
 >
-> DATANORM-Import folgt in Etappe 4, PDF/DXF/CSV-Export in Etappe 5. Fahrplan: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#7-etappen).
+> * Etappe 4: **Großhändler** mit **DATANORM 4/5-Import** (A/B/P/R-Sätze, CP850/Windows-1252/UTF-8, Vorschau vor dem
+>   Speichern, Warnung bei Preissprüngen), eigene **Rabattgruppen**, Zuordnung zum Artikelstamm (automatisch per EAN,
+>   manuell oder „als Artikel anlegen" mit erkanntem Typ), **Netto-EK mit Preisstand übernehmen**, Importprotokoll
+>
+> PDF/DXF/CSV-Export folgt in Etappe 5. Fahrplan: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#7-etappen).
 
 ---
 
@@ -247,7 +251,7 @@ proxy_request_buffering off;
 ```bash
 cd /mnt/user/appdata/verteilerplaner/app
 git pull
-# optional die Version in .env hochsetzen (VP_VERSION=0.3.0), damit alte Images erhalten bleiben
+# optional die Version in .env hochsetzen (VP_VERSION=0.4.0), damit alte Images erhalten bleiben
 docker compose up -d --build
 ```
 

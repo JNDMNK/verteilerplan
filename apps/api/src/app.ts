@@ -17,6 +17,7 @@ import settingsRoutes from './routes/settings.js';
 import projectRoutes from './routes/projects.js';
 import templateRoutes from './routes/templates.js';
 import articleRoutes from './routes/articles.js';
+import supplierRoutes from './routes/suppliers.js';
 import offerRoutes from './routes/offers.js';
 import publicRoutes from './routes/public.js';
 
@@ -75,6 +76,7 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean 
   await app.register(projectRoutes);
   await app.register(templateRoutes);
   await app.register(articleRoutes);
+  await app.register(supplierRoutes);
   await app.register(offerRoutes);
   await app.register(publicRoutes);
 

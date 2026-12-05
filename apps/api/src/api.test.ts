@@ -11,6 +11,8 @@ import { createPool, migrate, type Db } from './db.js';
 import { loadConfig } from './config.js';
 import { hotp, totpStep } from './security/totp.js';
 import { BUILTIN_TEMPLATES, emptyPlan } from '@vp/shared';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 
 const DB_URL = process.env.TEST_DATABASE_URL;
 const H = { 'x-requested-with': 'verteilerplaner' };
@@ -284,6 +286,79 @@ describe.skipIf(!DB_URL)('API-Integration', () => {
     res = await app.inject({ method: 'DELETE', url: `/api/offers/${offer.id}/share`, headers: auth });
     res = await app.inject({ method: 'GET', url: `/api/public/offers/${token}` });
     expect(res.statusCode).toBe(404);
+  });
+
+  it('Großhändler: DATANORM-Import mit Vorschau, Zuordnung per EAN, EK-Übernahme', async () => {
+    let res = await app.inject({ method: 'POST', url: '/api/auth/login', headers: H, payload: { email: 'lisa@muster.de', password: 'Nur-Lesen-Zugang-1' } });
+    const leser = { ...H, cookie: cookieOf(res) };
+    const auth = { ...H, cookie: adminCookie };
+    res = await app.inject({ method: 'GET', url: '/api/suppliers', headers: leser });
+    expect(res.statusCode).toBe(403);
+    res = await app.inject({ method: 'POST', url: '/api/suppliers', headers: auth, payload: { name: 'Beispiel GH', customerNumber: '4711' } });
+    expect(res.statusCode).toBe(201);
+    const sid = res.json().id;
+    res = await app.inject({ method: 'POST', url: '/api/suppliers', headers: auth, payload: { name: 'beispiel gh' } });
+    expect(res.statusCode).toBe(409);
+
+    // eigener Artikel LS-B16 bekommt die EAN aus der Beispieldatei
+    await db.query("UPDATE articles SET ean = '4012345678901' WHERE number = 'LS-B16'");
+    const file = readFileSync(new URL('../../../testdata/beispiel-datanorm4.001', import.meta.url));
+    const files = [{ name: 'DATANORM.001', data: gzipSync(file).toString('base64'), gzip: true }];
+
+    res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/datanorm`, headers: auth, payload: { files, dryRun: true, importDiscounts: true } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ dryRun: true, version: 4, priceDate: '2026-12-05', articles: 5, created: 5, autoLinked: 1, encoding: 'cp850' });
+    expect((await db.query('SELECT count(*)::int AS n FROM supplier_articles')).rows[0].n).toBe(0);
+
+    res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/datanorm`, headers: auth, payload: { files, dryRun: false, importDiscounts: true } });
+    expect(res.json()).toMatchObject({ dryRun: false, created: 5, removed: 0, autoLinked: 1 });
+    res = await app.inject({ method: 'GET', url: '/api/suppliers', headers: auth });
+    expect(res.json()[0]).toMatchObject({ name: 'Beispiel GH', articleCount: 5, linkedCount: 1, lastImport: { priceDate: '2026-12-05' } });
+    res = await app.inject({ method: 'GET', url: `/api/suppliers/${sid}/discounts`, headers: auth });
+    expect(res.json().find((d: any) => d.code === 'LS1')).toMatchObject({ percent: 35, articleCount: 2 });
+
+    res = await app.inject({ method: 'GET', url: `/api/suppliers/${sid}/articles?q=100001`, headers: auth });
+    const ls = res.json().items[0];
+    expect(ls).toMatchObject({ price: 8.9, discountPercent: 35, netUnitPrice: 5.785, articleNumber: 'LS-B16' });
+    res = await app.inject({ method: 'GET', url: `/api/suppliers/${sid}/articles?linked=no`, headers: auth });
+    expect(res.json().total).toBe(4);
+
+    // EK übernehmen: Vorschau, „nur günstiger" überspringt, dann alle
+    res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/apply-prices`, headers: auth, payload: { mode: 'cheaper' } });
+    expect(res.json()).toMatchObject({ updated: 0, skipped: 1 });
+    res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/apply-prices`, headers: auth, payload: { mode: 'all', dryRun: false } });
+    expect(res.json()).toMatchObject({ updated: 1, changes: [{ old: 3.5, new: 5.785 }] });
+    res = await app.inject({ method: 'GET', url: '/api/articles?q=LS-B16', headers: auth });
+    const art = res.json()[0];
+    expect(art).toMatchObject({ purchasePrice: 5.785, priceDate: '2026-12-05', priceSource: 'Beispiel GH' });
+    res = await app.inject({ method: 'GET', url: `/api/articles/${art.id}/supplier-prices`, headers: auth });
+    expect(res.json()).toHaveLength(1);
+    res = await app.inject({ method: 'GET', url: `/api/articles/${art.id}/supplier-prices`, headers: leser });
+    expect(res.statusCode).toBe(403);
+
+    // Artikel aus Händlerartikel anlegen (Typ aus Text erraten)
+    res = await app.inject({ method: 'GET', url: `/api/suppliers/${sid}/articles?q=100003`, headers: auth });
+    const fi = res.json().items[0];
+    res = await app.inject({ method: 'POST', url: `/api/supplier-articles/${fi.id}/create-article`, headers: auth, payload: {} });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ kind: 'rcd', attributes: { poles: 4, ratedCurrent: 40, residualCurrentMa: 30, rcdType: 'A' } });
+    res = await app.inject({ method: 'POST', url: `/api/supplier-articles/${fi.id}/create-article`, headers: auth, payload: {} });
+    expect(res.statusCode).toBe(409);
+    // Zuordnung lösen
+    res = await app.inject({ method: 'PUT', url: `/api/supplier-articles/${fi.id}/link`, headers: auth, payload: { articleId: null } });
+    expect(res.json().articleId).toBeNull();
+
+    // Preisänderung per P-Satz (unkomprimiert), Preisänderungen werden gemeldet
+    const upd = 'V;050;20270115;Beispiel GH\r\nP;A;100001;1;000001790;;;;;;\r\n';
+    res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/datanorm`, headers: auth, payload: { files: [{ name: 'upd.txt', data: Buffer.from(upd).toString('base64') }], dryRun: false } });
+    expect(res.json()).toMatchObject({ version: 5, changed: 1, created: 0, priceChanges: [{ number: '100001', old: 8.9, new: 17.9, changePercent: 101.1 }] });
+    expect(res.json().warnings.join(' ')).toContain('Preiseinheit');
+    res = await app.inject({ method: 'GET', url: `/api/suppliers/${sid}/imports`, headers: auth });
+    expect(res.json()).toHaveLength(2);
+
+    // ZIP wird mit Hinweis abgelehnt
+    res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/datanorm`, headers: auth, payload: { files: [{ name: 'dn.zip', data: Buffer.from('PK\x03\x04xx').toString('base64') }] } });
+    expect(res.statusCode).toBe(400);
   });
 
   it('Logout beendet die Session', async () => {

@@ -182,6 +182,20 @@ Ein Angebot speichert die Kundensicht (`snapshot`) und die vollständige Kalkula
 neu erzeugen macht den alten ungültig. Annahme nur im Status „versendet" und vor Ablauf, mit Name + Bestätigung;
 IP und Zeitpunkt werden gespeichert, das Projekt geht auf „Auftrag".
 
+## 4c. Großhändler und DATANORM (Etappe 4)
+
+* Tabellen: `suppliers`, `supplier_discounts` (eigene Konditionen je Rabattgruppe), `supplier_articles`
+  (Händler-Nr., Text, EAN, Listen-/Nettopreis je Preiseinheit, Rabatt-/Warengruppe, Preisstand, `article_id` → eigener Artikel),
+  `imports` (Protokoll). `articles.price_source` zeigt die Herkunft des EK (manuell, CSV-Import, Händlername).
+* Parser `packages/shared/src/datanorm.ts`: tolerant, Feldpositionen in `DN_FIELDS` zentral anpassbar
+  (die genaue Satzbeschreibung ist urheberrechtlich geschützt). EAN werden zusätzlich per Prüfziffer gefunden.
+  Preise ohne Komma = Cent, Preiseinheit 0–3 = je 1/10/100/1000. Zeichensatz: UTF-8 → CP850 → Windows-1252.
+* Upload: Browser packt die Dateien per `CompressionStream('gzip')`, Server entpackt (max. 400 MB) und schreibt in Blöcken
+  à 2000 Zeilen (`unnest` + `ON CONFLICT`). Vorschau = gleiche Transaktion mit Rollback.
+* Netto-EK je Einheit = Nettopreis bzw. Listenpreis × (1 − Rabatt) ÷ Preiseinheit (`netUnitPrice`). Bei mehreren
+  Händlerartikeln je eigenem Artikel wird bei der Übernahme der günstigste genommen (Vergleich ausführlich in Etappe 6).
+* Rechte: alles unter `articles.manage`; Händlerpreise am Artikel nur mit `prices.purchase`.
+
 ## 5. Sicherheit
 
 * Kein Standardpasswort: Ersteinrichtung nur mit `SETUP_TOKEN` aus der `.env`, solange kein Benutzer existiert.
@@ -213,7 +227,7 @@ an `verteilerplaner-web:8080` weiter und `HTTP_PORT` muss nicht veröffentlicht 
 1. **Grundgerüst** ✔ – Docker-Compose, Login/2FA, Benutzer, Rollen, Firmeneinstellungen, Projekte (CRUD, Duplizieren, Versionen), PWA-Hülle, Backup, Unraid/NPM-Doku
 2. **Planung Unterverteiler** – Assistent, Aufbauzeichnung (SVG, Drag & Drop), TE-Berechnung, Schrankvorschlag, Plausibilitätsprüfung, Vorlagen, Offline-Outbox ✔
 3. **Stückliste, Faktor-Kalkulation, Arbeitszeit, Kundenansicht/Angebot, Freigabelink** ✔
-4. DATANORM 4/5-Import
+4. **DATANORM 4/5-Import**, Großhändler, Rabattgruppen, Zuordnung, EK-Übernahme ✔
 5. Export PDF/DXF/CSV + Streit-V.1-Schnittstelle (GAEB DA XML)
 6. Großhändlervergleich + IDS-Connect/OCI
 7. Zählerschränke mit TAB-Regeln (VDE-AR-N 4100)

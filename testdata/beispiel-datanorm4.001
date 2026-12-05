@@ -1,0 +1,17 @@
+V 051226Beispiel-Groáhandel GmbH                Preisliste Elektro                      Testdatei                          04EUR
+A;N;100001;00;LS-Schalter B16 1-polig;6kA;1;0;Stck;000000890;LS1;101;
+A;N;100002;00;LS-Schalter C16 3-polig;6kA;1;0;Stck;000003150;LS1;101;
+A;N;100003;00;Fehlerstrom-Schutzschalter 4-polig 40A 30mA Typ A;;1;0;Stck;000004290;FI1;102;
+A;N;100004;00;Kleinverteiler Aufputz 3-reihig;36 TE;2;0;Stck;000006500;;103;
+A;N;100005;00;Phasenschiene 3-polig 12 TE;;1;2;Stck;000098000;ZU;104;
+A;N;100006;00;Alter Artikel;;1;0;Stck;000000100;LS1;101;
+A;L;100006;00;;;;;;;;;
+B;N;100001;LSB16;;;;;4012345678901;;
+B;N;100002;LSC16;;;;;4006381333931;;
+B;N;100003;FI40;;;;;;;
+P;A;100002;1;000003290;;;;;;;100003;1;000004390;;;;;;
+R;N;LS1;1;3500;Leitungsschutz
+R;N;FI1;1;3000;FI-Schutz
+R;N;ZU;2;0600;Zubeh”r Multiplikator
+D;N;100001;Langtext ...
+
