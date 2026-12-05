@@ -95,6 +95,7 @@ jobs:
           curl -fsS http://localhost:8088/api/health
           curl -fsS http://localhost:8088/ | grep -qi "<html"
           curl -fsS http://localhost:8088/api/setup/status
+          docker exec vp wget -qO- http://127.0.0.1:8088/api/health   # auch Container-Port 8088
           docker exec vp vp-backup now
           ls -l /tmp/appdata/backups
           ls /tmp/appdata/backups/verteilerplaner_*.dump

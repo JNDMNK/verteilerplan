@@ -43,7 +43,7 @@ COPY --from=build /app/apps/web/dist /usr/share/verteilerplaner/web
 
 # nginx: gleiche Konfiguration wie im Web-Container, aber API lokal
 COPY apps/web/nginx.conf /etc/verteilerplaner/site.conf
-RUN sed -i 's#server api:3000;#server 127.0.0.1:3000;#; s#root /usr/share/nginx/html;#root /usr/share/verteilerplaner/web;#' /etc/verteilerplaner/site.conf
+RUN sed -i 's#server api:3000;#server 127.0.0.1:3000;#; s#listen 8080;#listen 8080; listen 8088;#; s#root /usr/share/nginx/html;#root /usr/share/verteilerplaner/web;#' /etc/verteilerplaner/site.conf
 COPY docker/aio/nginx-main.conf /etc/verteilerplaner/nginx.conf
 COPY docker/aio/entrypoint.sh /usr/local/bin/vp-entrypoint
 COPY docker/backup/backup.sh /usr/local/lib/verteilerplaner/backup.sh
