@@ -1,2 +1,263 @@
-# verteilerplan-
-Grobe Verteilerplanung mit Stückliste
+# Verteilerplaner
+
+Selbst gehostete Web-App (PWA) für Elektromeister und Elektrofachbetriebe: Elektroverteiler grob über
+Auswahlmasken planen. Die App erzeugt daraus Aufbauzeichnung, Stückliste mit EK/VK und Angebot.
+Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und ist offline nutzbar.
+
+> **Stand: Etappe 1 (Grundgerüst).** Login mit 2FA, Benutzer und Rollen, Firmen- und
+> Kalkulationseinstellungen, Projekte (anlegen, duplizieren, archivieren, Versionen),
+> PWA-Hülle mit Offline-Lesezugriff, Docker-Stack mit täglichem Backup.
+> Planungsassistent und Aufbauzeichnung folgen in Etappe 2. Fahrplan: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#7-etappen).
+
+---
+
+## Inhalt
+1. [Architektur kurz](#architektur-kurz)
+2. [Installation auf Unraid (Compose Manager)](#installation-auf-unraid)
+3. [Nginx Proxy Manager einrichten](#nginx-proxy-manager-einrichten)
+4. [Ersteinrichtung & erster Login](#ersteinrichtung)
+5. [Updates](#updates)
+6. [Backup & Wiederherstellung](#backup--wiederherstellung)
+7. [Sicherheit](#sicherheit)
+8. [Notfall-Befehle](#notfall-befehle)
+9. [Entwicklung](#entwicklung)
+
+---
+
+## Architektur kurz
+
+| Container | Aufgabe | nach außen |
+|---|---|---|
+| `verteilerplaner-web` | nginx: PWA ausliefern, `/api` an die API weiterleiten | **ein Port** (Standard 8088) |
+| `verteilerplaner-api` | Node.js/Fastify-API, Migrationen beim Start | nein |
+| `verteilerplaner-db` | PostgreSQL 16 | **nein** |
+| `verteilerplaner-backup` | täglicher `pg_dump` mit Aufbewahrungsdauer | nein |
+| `verteilerplaner-init` | legt die appdata-Ordner an, setzt die Rechte, beendet sich danach | – |
+
+Persistente Daten liegen unter `/mnt/user/appdata/verteilerplaner/`:
+
+```
+appdata/verteilerplaner/
+├── postgres/   Datenbank
+├── data/       Uploads (DATANORM, DXF, Symbole), Firmenlogo, Exporte
+└── backups/    tägliche Datenbank-Dumps
+```
+
+Details zu Architektur und Datenmodell: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
+
+---
+
+## Installation auf Unraid
+
+### Voraussetzungen
+* Unraid 6.12 oder neuer
+* Plugin **Docker Compose Manager** (Apps → „Compose Manager“ suchen → installieren)
+* Ein laufender **Nginx Proxy Manager** (NPM) und eine (Sub-)Domain, die auf Ihren Anschluss zeigt,
+  z. B. `verteiler.meine-firma.de` (DynDNS oder feste IP; Ports 80/443 sind am Router auf NPM weitergeleitet)
+
+> **HTTPS ist Pflicht.** Installation am Handy und Offline-Betrieb funktionieren nur über HTTPS.
+> Für einen ersten Test im LAN geht auch `http://UNRAID-IP:8088`.
+
+### Schritt 1: Code auf den Server holen
+Im Unraid-Terminal (Symbol `>_` oben rechts):
+
+```bash
+mkdir -p /mnt/user/appdata/verteilerplaner
+cd /mnt/user/appdata/verteilerplaner
+git clone https://github.com/JNDMNK/verteilerplan-.git app
+cd app
+```
+
+> Das Repository ist privat? Dann `git clone https://<GITHUB-TOKEN>@github.com/JNDMNK/verteilerplan-.git app`
+> verwenden, oder das ZIP von GitHub herunterladen und nach `/mnt/user/appdata/verteilerplaner/app` entpacken.
+
+### Schritt 2: Konfiguration anlegen
+
+```bash
+cp .env.example .env
+# Zufallswerte erzeugen und eintragen:
+sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" .env
+sed -i "s|^APP_SECRET=.*|APP_SECRET=$(openssl rand -hex 32)|" .env
+sed -i "s|^SETUP_TOKEN=.*|SETUP_TOKEN=$(openssl rand -hex 12)|" .env
+nano .env     # PUBLIC_URL, HTTP_PORT und ggf. APPDATA_PATH prüfen
+```
+
+Wichtige Werte:
+
+| Variable | Bedeutung |
+|---|---|
+| `PUBLIC_URL` | genau die Adresse aus NPM, z. B. `https://verteiler.meine-firma.de` |
+| `HTTP_PORT` | Port auf dem Unraid-Host (Standard `8088`), Ziel für NPM |
+| `APPDATA_PATH` | Ablage der Daten. Liegt appdata auf dem Cache-Pool, ist `/mnt/cache/appdata/verteilerplaner` für PostgreSQL besser |
+| `PUID`/`PGID` | Unraid-Standard `99`/`100` |
+| `SETUP_TOKEN` | Einmal-Token für die Ersteinrichtung, steht danach nur noch in der `.env` |
+| `APP_SECRET` | nach der Einrichtung **nicht mehr ändern**, sonst ist 2FA aller Benutzer ungültig |
+
+> Bitte keine Anführungszeichen in der `.env` verwenden, und `$` in Passwörtern vermeiden.
+
+### Schritt 3: Stack im Compose Manager anlegen
+1. **Docker → Compose → „Add New Stack“**, Name `verteilerplaner`.
+2. Unter „Advanced“ das **Stack-Verzeichnis** auf `/mnt/user/appdata/verteilerplaner/app` setzen.
+   Dort liegen bereits `docker-compose.yml` und `.env`.
+3. **„Compose Up“** klicken. Beim ersten Mal werden die Images gebaut, das dauert ein paar Minuten.
+
+Alternativ im Terminal:
+
+```bash
+cd /mnt/user/appdata/verteilerplaner/app
+docker compose up -d --build
+docker compose ps        # alle Container sollten "healthy" sein
+```
+
+Test im LAN: `http://UNRAID-IP:8088` öffnet die Ersteinrichtung.
+
+### Alternative: Unraid-Docker-Templates
+Wer lieber den Docker-Tab statt Compose nutzt: Im Ordner [`unraid/`](unraid/) liegen XML-Templates
+für DB, API und Web. Kopieren nach `/boot/config/plugins/dockerMan/templates-user/`,
+dann **Docker → Add Container → Template wählen**. Vorher muss das Netzwerk angelegt werden
+(`docker network create verteilerplaner`), und die Images müssen gebaut oder aus GHCR verfügbar sein.
+Empfohlen bleibt Compose, weil dort Reihenfolge, Healthchecks und Backup automatisch geregelt sind.
+
+---
+
+## Nginx Proxy Manager einrichten
+
+Ausführliche Anleitung mit allen Feldern: **[docs/NGINX-PROXY-MANAGER.md](docs/NGINX-PROXY-MANAGER.md)**
+
+Kurzfassung (**Hosts → Proxy Hosts → Add Proxy Host**):
+
+| Reiter | Feld | Wert |
+|---|---|---|
+| Details | Domain Names | `verteiler.meine-firma.de` |
+| | Scheme | `http` |
+| | Forward Hostname / IP | IP des Unraid-Servers (z. B. `192.168.1.10`) **oder** `verteilerplaner-web` bei gemeinsamem Netzwerk |
+| | Forward Port | `8088` (bzw. `8080` bei gemeinsamem Netzwerk) |
+| | Block Common Exploits | ✔ |
+| | Websockets Support | ✔ |
+| SSL | SSL Certificate | „Request a new SSL Certificate“ (Let's Encrypt) |
+| | Force SSL / HTTP/2 Support / HSTS Enabled | ✔ / ✔ / ✔ |
+| Advanced | Custom Nginx Configuration | siehe unten |
+
+```nginx
+client_max_body_size 200m;
+proxy_read_timeout 600s;
+proxy_send_timeout 600s;
+proxy_request_buffering off;
+```
+
+---
+
+## Ersteinrichtung
+1. `https://verteiler.meine-firma.de` öffnen. Solange es keinen Benutzer gibt, erscheint die **Ersteinrichtung**.
+2. Den **Setup-Token** aus der `.env` eingeben, dazu Firmenname, eigenen Namen, E-Mail und ein sicheres Passwort.
+   Es gibt **keine Standardpasswörter**.
+3. Unter **Einstellungen → Mein Konto** die **2FA** einrichten (empfohlen).
+4. Unter **Benutzer** Mitarbeiter anlegen:
+   * **Administrator:** alles
+   * **Planer:** Projekte bearbeiten. EK-Preise und Faktoren nur mit Haken „darf EK-Preise sehen“
+   * **Nur Lesen:** Projekte ansehen
+5. Unter **Einstellungen → Firma & Briefkopf / Kalkulation** Firmendaten, Faktor, Stundensatz und MwSt. hinterlegen.
+6. Am Handy: Seite öffnen, dann **„Zum Home-Bildschirm“** (iOS, Safari) bzw. **„App installieren“** (Android, Chrome).
+
+---
+
+## Updates
+
+```bash
+cd /mnt/user/appdata/verteilerplaner/app
+git pull
+# optional die Version in .env hochsetzen (VP_VERSION=0.2.0), damit alte Images erhalten bleiben
+docker compose up -d --build
+```
+
+* Datenbank-Migrationen laufen beim Start der API **automatisch**.
+* Vor größeren Updates ein Backup ziehen: `docker exec verteilerplaner-backup vp-backup now`
+* Fertige Images aus GitHub (sobald ein Release-Tag `v*` gebaut wurde): in `.env`
+  `VP_IMAGE_PREFIX=ghcr.io/jndmnk` setzen, dann `docker compose pull && docker compose up -d`.
+* Die geöffnete App zeigt „Neue Version verfügbar“ an. Ein Tipp darauf lädt sie neu.
+
+---
+
+## Backup & Wiederherstellung
+
+Der Container `verteilerplaner-backup` sichert täglich um `BACKUP_TIME` (Standard 03:30) nach
+`appdata/verteilerplaner/backups/` und löscht Dumps, die älter als `BACKUP_RETENTION_DAYS` (Standard 14) sind.
+
+Sofort sichern:
+```bash
+docker exec verteilerplaner-backup vp-backup now
+```
+
+Wiederherstellen (überschreibt die aktuelle Datenbank):
+```bash
+docker stop verteilerplaner-api
+docker exec -it verteilerplaner-backup ls /backups
+docker exec -it verteilerplaner-backup vp-restore /backups/verteilerplaner_2026-01-31_0330.dump
+docker start verteilerplaner-api
+```
+
+Zusätzlich empfohlen: den Ordner `appdata/verteilerplaner/` (ohne `postgres/`) mit dem Unraid-Plugin
+„Appdata Backup“ oder per Duplicati/rsync auf ein zweites Ziel sichern. Für den Datenbankinhalt sind
+die Dumps in `backups/` maßgeblich. Eine Kopie des laufenden `postgres/`-Ordners ist nicht konsistent.
+
+Mehr dazu: [docs/BACKUP.md](docs/BACKUP.md)
+
+---
+
+## Sicherheit
+* Anmeldung mit Argon2id-Passworthashes. Passwortregeln: mindestens 10 Zeichen, 3 Zeichenarten oder 16 Zeichen und mehr.
+* Optional **2FA (TOTP)** pro Benutzer. Der Admin kann 2FA zurücksetzen, z. B. wenn ein Handy verloren geht.
+* **Sperre** nach 5 Fehlversuchen für 15 Minuten. Zusätzlich Rate-Limiting für Login und API.
+* Session-Cookie `HttpOnly`, `SameSite=Lax` und `Secure` (bei HTTPS über NPM automatisch). Sessions sind serverseitig widerrufbar.
+* CSRF-Schutz und Origin-Prüfung gegen `PUBLIC_URL`. CSP und Sicherheits-Header im Web-Container.
+* Die Datenbank ist nicht nach außen freigegeben. Es gibt nur einen Port.
+* **Zusätzlich empfohlen:**
+  * **NPM Access List:** z. B. nur deutsche IPs oder Basic-Auth als zweite Hürde (*Access Lists → Add*, dann im Proxy Host auswählen)
+  * **VPN statt offener Freigabe:** WireGuard (in Unraid integriert: *Settings → VPN Manager*) oder Tailscale (Unraid-Plugin).
+    Dann muss die App gar nicht im Internet stehen. Für Let's Encrypt eignet sich in diesem Fall die DNS-Challenge in NPM.
+
+---
+
+## Notfall-Befehle
+
+```bash
+# Benutzer anzeigen
+docker exec verteilerplaner-api node dist/cli.js list-users
+# Passwort zurücksetzen (gibt ein Einmal-Passwort aus)
+docker exec verteilerplaner-api node dist/cli.js reset-password max@firma.de
+# Sperre aufheben / 2FA zurücksetzen
+docker exec verteilerplaner-api node dist/cli.js unlock max@firma.de
+docker exec verteilerplaner-api node dist/cli.js reset-2fa max@firma.de
+# Logs
+docker logs -f verteilerplaner-api
+```
+
+---
+
+## Entwicklung
+
+Voraussetzungen: Node.js 22 und ein lokales PostgreSQL 16 (oder `docker compose up db`).
+
+```bash
+npm install
+npm run build:shared
+# API (liest ../../.env; DATABASE_URL, APP_SECRET, SETUP_TOKEN setzen, COOKIE_SECURE=false)
+npm run dev:api
+# Frontend mit Proxy auf die API (http://localhost:5173)
+npm run dev:web
+
+# Tests (Integrationstests brauchen eine LEERE Test-DB, sie wird geleert!)
+TEST_DATABASE_URL=postgres://postgres@localhost:5432/vptest npm test
+npm run typecheck
+```
+
+Projektstruktur:
+
+```
+packages/shared   Fachmodell (Plandokument), zod-Schemas, Rollen, Passwortregeln – Browser + Server
+apps/api          Fastify-API, SQL-Migrationen (apps/api/migrations), CLI
+apps/web          React-PWA (Vite), nginx.conf
+docker/           Backup-Container
+unraid/           Unraid-Templates
+docs/             Architektur, NPM, Backup
+```

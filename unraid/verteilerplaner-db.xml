@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!-- Verteilerplaner: PostgreSQL. Vorher: docker network create verteilerplaner -->
+<Container version="2">
+  <Name>verteilerplaner-db</Name>
+  <Repository>postgres:16-alpine</Repository>
+  <Registry>https://hub.docker.com/_/postgres</Registry>
+  <Network>verteilerplaner</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/JNDMNK/verteilerplan-</Support>
+  <Overview>Datenbank für den Verteilerplaner. Wird NICHT nach außen freigegeben (kein Port). Empfohlen ist der Start per docker-compose (siehe README).</Overview>
+  <Category>Productivity: Tools:</Category>
+  <ExtraParams>--user 99:100 --restart unless-stopped --health-cmd "pg_isready -U verteilerplaner" --health-interval 10s</ExtraParams>
+  <Config Name="Datenbank-Ordner" Target="/var/lib/postgresql/data" Default="/mnt/cache/appdata/verteilerplaner/postgres" Mode="rw" Description="Muss vorher existieren und 99:100 gehören: mkdir -p ... &amp;&amp; chown 99:100 ..." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/verteilerplaner/postgres</Config>
+  <Config Name="POSTGRES_USER" Target="POSTGRES_USER" Default="verteilerplaner" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">verteilerplaner</Config>
+  <Config Name="POSTGRES_PASSWORD" Target="POSTGRES_PASSWORD" Default="" Description="Langes Zufallspasswort (openssl rand -hex 24) – identisch in der API eintragen" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="POSTGRES_DB" Target="POSTGRES_DB" Default="verteilerplaner" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">verteilerplaner</Config>
+  <Config Name="PGDATA" Target="PGDATA" Default="/var/lib/postgresql/data/pgdata" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">/var/lib/postgresql/data/pgdata</Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Berlin" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Berlin</Config>
+</Container>

@@ -1,0 +1,187 @@
+# Verteilerplaner – Architektur, Datenmodell, Docker-Struktur
+
+Stand: Etappe 1. Dieses Dokument beschreibt das Zielbild für alle Etappen; was schon umgesetzt
+ist, steht jeweils in der Spalte „Etappe".
+
+## 1. Überblick
+
+```
+                Internet / LAN
+                      │  HTTPS (Let's Encrypt)
+            ┌─────────▼──────────┐
+            │ Nginx Proxy Manager│  (läuft bereits auf Unraid)
+            └─────────┬──────────┘
+                      │  HTTP, ein Port (Standard 8088) oder Containername im NPM-Netz
+ ┌────────────────────▼─────────────────────────────────────────┐
+ │ verteilerplaner-web   nginx (non-root, Port 8080)            │
+ │   /          → statische PWA (React, Service Worker)         │
+ │   /api/*     → proxy_pass http://api:3000                    │
+ └────────────────────┬─────────────────────────────────────────┘
+                      │ internes Docker-Netz "vp_internal"
+ ┌────────────────────▼──────────┐   ┌────────────────────────────┐
+ │ verteilerplaner-api           │   │ verteilerplaner-backup     │
+ │ Node.js 22 / Fastify / TS     │   │ pg_dump täglich, Rotation  │
+ │ Migrationen beim Start        │   └──────────────┬─────────────┘
+ └────────────────────┬──────────┘                  │
+                      │                             │
+ ┌────────────────────▼─────────────────────────────▼──────────┐
+ │ verteilerplaner-db   PostgreSQL 16 (kein Port nach außen)   │
+ └─────────────────────────────────────────────────────────────┘
+ Volumes: /mnt/user/appdata/verteilerplaner/{postgres,data,backups}
+```
+
+### Technologie-Entscheidungen
+
+| Bereich | Wahl | Begründung |
+|---|---|---|
+| Sprache | TypeScript überall | Eine Sprache für Frontend, Backend und **gemeinsame Fachlogik** |
+| Gemeinsame Logik | `packages/shared` | TE-Berechnung, Plausibilitätsregeln, Kalkulation laufen **offline im Browser** und identisch im Backend (PDF/Export) |
+| Backend | Node.js 22 + Fastify 5 | schnell, schlank, gute Plugins (Rate-Limit, Cookies, Helmet) |
+| DB-Zugriff | `pg` + handgeschriebene SQL-Migrationen | transparent, keine ORM-Magie, Migrationen sind lesbare `.sql`-Dateien |
+| Validierung | zod (shared) | dieselben Schemas im Browser und in der API |
+| Frontend | React 19 + Vite + TanStack Query + React Router | Standard, gute PWA-Unterstützung |
+| Zeichnung | SVG (Etappe 2) | maßstäblich, skalierbar, druck- und DXF-fähig, Drag & Drop per Pointer-Events |
+| Offline | Service Worker (vite-plugin-pwa) + IndexedDB (Dexie) | App-Shell offline, Projekte lokal, Ausgangs-Warteschlange für Änderungen |
+| Passwörter | Argon2id (`@node-rs/argon2`) | aktueller Standard |
+| 2FA | TOTP (RFC 6238), eigene Implementierung | keine Abhängigkeit, Secret AES-256-GCM-verschlüsselt in der DB |
+| PDF (Etappe 5) | serverseitig mit pdfkit/SVG-to-PDF | reproduzierbare Ausgabe, Logo/Briefkopf |
+| Redis | vorerst nicht | Rate-Limit und Sessions laufen ohne; nur bei mehreren API-Instanzen nötig |
+
+## 2. Repository-Struktur
+
+```
+packages/shared/      Fachmodell, zod-Schemas, Rollen/Rechte, Passwortregeln, (ab E2) TE-Logik & Regeln
+apps/api/             Fastify-API, SQL-Migrationen, CLI (Passwort-Reset)
+  migrations/         001_core.sql, 002_..., werden beim Start automatisch ausgeführt
+apps/web/             React-PWA, nginx.conf für den Web-Container
+docker/backup/        Backup-Skript (pg_dump + Rotation)
+docker/init/          Rechte-Initialisierung der appdata-Ordner (PUID/PGID)
+unraid/               Unraid-Docker-Templates (XML)
+docs/                 Architektur, NPM-Anleitung, Backup/Restore
+testdata/             Beispiel-DATANORM, Beispielprojekt
+```
+
+## 3. Datenmodell
+
+Grundprinzip: **Stammdaten relational, Planung als versioniertes JSON-Dokument.**
+Das Plandokument (`PlanDocument`, zod-Schema in `packages/shared`) ist die einzige Quelle für
+Zeichnung, Stückliste und später den einpoligen Stromlaufplan. Weil es ein Dokument mit
+Revisionsnummer ist, funktioniert die Offline-Synchronisation einfach und sicher
+(optimistische Sperre statt Feld-für-Feld-Merge).
+
+### 3.1 Tabellen
+
+| Tabelle | Zweck | Etappe |
+|---|---|---|
+| `users` | Mitarbeiter: E-Mail, Name, Argon2-Hash, Rolle (`admin`/`planer`/`leser`), Flag `can_see_purchase_prices`, TOTP (verschlüsselt), Fehlversuche, Sperre bis | 1 |
+| `sessions` | Server-Sessions (nur SHA-256 des Tokens gespeichert), Ablauf, IP, User-Agent | 1 |
+| `settings` | Schlüssel/Wert (jsonb): Firmendaten, Briefkopf, MwSt, globaler Faktor, Stundensatz, Angebotsnummernkreis | 1 |
+| `projects` | Projekt: Nummer, Name, Kunde (jsonb), Objekt, Bemerkung, Verteilerart, Status, **aktuelles Plandokument + Revision** | 1 |
+| `project_versions` | Benannte Versionsstände (Snapshot des Plandokuments) | 1 |
+| `audit_log` | Wer hat wann was geändert (Login, Benutzer, Projekte, Preise) | 1 |
+| `article_groups` | Warengruppen mit optionalem Faktor | 3 |
+| `articles` | Eigener Artikelstamm: Hersteller, Hersteller-Art.-Nr., EAN, Bezeichnung, Gerätetyp, **Breite in TE**, Montagezeit (min), technische Attribute (jsonb), Symbol | 2/3 |
+| `symbols` | Hochgeladene Symbole (SVG/DXF), Breite in TE | 2 |
+| `templates` | Eigene Vorlagen („EFH Standard") = gespeichertes Plandokument | 2 |
+| `suppliers` | Großhändler (Sonepar, Rexel, …), Kundennummer, IDS/OCI-Konfiguration (Secrets verschlüsselt) | 4/6 |
+| `supplier_articles` | Großhändler-Artikel aus DATANORM: Händler-Art.-Nr., EAN, Hersteller-Nr., Listenpreis, Preiseinheit, Rabattgruppe, **Preisstand-Datum**, Verknüpfung `article_id` | 4 |
+| `discount_groups` | Rabattgruppen je Händler | 4 |
+| `article_mappings` | Manuelle Zuordnung Händlerartikel ↔ eigener Artikel | 4 |
+| `imports` | Protokoll der DATANORM-/BMEcat-Importe | 4 |
+| `offers` | Angebot: Nummer, Projektversion, Gültigkeit, eingefrorene Kalkulation (jsonb), Freigabelink (Token-Hash + Ablauf) | 3 |
+| `tab_rulesets` | TAB-Regelsätze je Netzbetreiber (jsonb, versioniert) | 7 |
+
+### 3.2 Plandokument (vereinfacht)
+
+```ts
+PlanDocument {
+  schemaVersion: 1
+  distributionType: 'uv' | 'zs'
+  network: { system: 'TN-C' | 'TN-S' | 'TN-C-S' | 'TT' }
+  enclosure: { articleId?, manufacturer?, series?, mounting: 'AP'|'UP'|'HW',
+               fields, rows, tePerRow, ipRating } | null
+  reservePercent: number
+  devices: Device[]
+  meterPlaces?: MeterPlace[]          // Etappe 7
+  priceOverrides?: { factor?, perGroup? }
+}
+
+Device {
+  id: string                          // stabile UUID
+  kind: 'main_switch'|'sls'|'spd'|'rcd'|'mcb'|'rcbo'|'afdd'|'contactor'|
+        'bell_transformer'|'timer'|'terminal'|'other'
+  articleId?: string                  // Verknüpfung zum Artikelstamm (Preis, Symbol, TE)
+  poles: 1|2|3|4, ratedCurrent?, characteristic?: 'B'|'C'|'D',
+  rcdType?: 'A'|'F'|'B', residualCurrentMa?: 30|100|300, spdType?: '1'|'2'|'1+2'
+  teWidth: number
+  upstreamId?: string                 // ← elektrische Zuordnung (welcher FI/Hauptschalter speist)
+  phases?: ('L1'|'L2'|'L3')[]         // ← Phasenzuordnung
+  circuit?: { bmk, designation, cable?, lengthM?, room? }   // Stromkreis
+  placement?: { row, slot }           // mechanische Position in der Zeichnung
+}
+```
+
+**Warum das für den Stromlaufplan reicht:** `upstreamId` bildet den Einspeisebaum
+(Hauptschalter → ÜSS/FI → LS → Stromkreis), `phases` die Phasenaufteilung, `circuit` die
+Bezeichnung und Leitung. Die Aufbauzeichnung nutzt nur `placement` + `teWidth`. Mechanik und
+Elektrik sind damit getrennt – ein einpoliger Plan ist eine zweite Sicht auf dieselben Daten.
+
+### 3.3 Rollen & Rechte
+
+| Recht | admin | planer | leser |
+|---|:-:|:-:|:-:|
+| Projekte lesen | ✔ | ✔ | ✔ |
+| Projekte anlegen/ändern | ✔ | ✔ | – |
+| Benutzer verwalten | ✔ | – | – |
+| Einstellungen/Firmendaten | ✔ | – | – |
+| EK-Preise, Händler, Faktoren sehen | ✔ | nur mit Flag `can_see_purchase_prices` | nur mit Flag |
+
+Die API entfernt EK/Händler/Faktor **serverseitig** aus Antworten, wenn das Recht fehlt –
+nicht nur im Frontend ausgeblendet.
+
+## 4. Offline & Synchronisation
+
+* Service Worker cached die App-Shell → App startet ohne Netz.
+* Projekte werden nach dem Laden in IndexedDB (Dexie) gespiegelt; Liste und Details sind offline lesbar.
+* Ab Etappe 2: Änderungen am Plandokument gehen in eine **Outbox** (IndexedDB) mit `baseRevision`.
+  Bei Verbindung: `PUT /api/projects/:id/plan { baseRevision, plan }`.
+  Server antwortet `409 Conflict`, wenn jemand anderes inzwischen gespeichert hat →
+  Anwender wählt „meine Version übernehmen" oder „Serverstand laden" (die verworfene Fassung
+  wird als Version gesichert, nichts geht verloren).
+
+## 5. Sicherheit
+
+* Kein Standardpasswort: Ersteinrichtung nur mit `SETUP_TOKEN` aus der `.env`, solange kein Benutzer existiert.
+* Argon2id, Passwortregeln (≥ 10 Zeichen, 3 Zeichenarten, keine Allerweltspasswörter).
+* Sperre nach 5 Fehlversuchen für 15 min (konfigurierbar), Rate-Limit auf Login (10/min/IP) und global.
+* Optional TOTP-2FA je Benutzer; Admin kann 2FA zurücksetzen.
+* Session-Cookie `httpOnly`, `SameSite=Lax`, `Secure` (hinter NPM automatisch), serverseitig widerrufbar.
+* CSRF: zusätzlich Pflicht-Header `X-Requested-With` bei schreibenden Anfragen + Origin-Prüfung gegen `PUBLIC_URL`.
+* Trust Proxy nur für private Netze → echte Client-IP aus `X-Forwarded-For` trotz zwei Proxy-Stufen (NPM + nginx).
+* Helmet-Header, CSP im Web-Container.
+* Datenbank nur im internen Docker-Netz.
+
+## 6. Docker-Struktur
+
+| Container | Image | Benutzer | Port | Volume |
+|---|---|---|---|---|
+| `verteilerplaner-init` | alpine | root (einmalig) | – | legt appdata-Ordner an, setzt PUID:PGID, beendet sich |
+| `verteilerplaner-db` | postgres:16-alpine | PUID:PGID | intern 5432 | `${APPDATA}/postgres` |
+| `verteilerplaner-api` | eigenes, node:22-alpine | PUID:PGID | intern 3000 | `${APPDATA}/data` (Uploads, Logo, Exporte) |
+| `verteilerplaner-web` | eigenes, nginx:alpine | nginx (non-root) | **`${HTTP_PORT}` → 8080** | – |
+| `verteilerplaner-backup` | postgres:16-alpine | PUID:PGID | – | `${APPDATA}/backups` |
+
+Alle mit `restart: unless-stopped` und Healthchecks. Optional: `docker-compose.npm.yml` hängt
+den Web-Container zusätzlich in das Netzwerk des Nginx Proxy Managers, dann leitet NPM direkt
+an `verteilerplaner-web:8080` weiter und `HTTP_PORT` muss nicht veröffentlicht werden.
+
+## 7. Etappen
+
+1. **Grundgerüst** – Docker-Compose, Login/2FA, Benutzer, Rollen, Firmeneinstellungen, Projekte (CRUD, Duplizieren, Versionen), PWA-Hülle, Backup, Unraid/NPM-Doku
+2. Planung Unterverteiler (Assistent) + Aufbauzeichnung (SVG, Drag & Drop), TE-Berechnung, Plausibilitätsprüfung, Offline-Outbox
+3. Stückliste, Faktor-Kalkulation, Arbeitszeit, Kundenansicht/Angebot, Freigabelink
+4. DATANORM 4/5-Import
+5. Export PDF/DXF/CSV + Streit-V.1-Schnittstelle (GAEB DA XML)
+6. Großhändlervergleich + IDS-Connect/OCI
+7. Zählerschränke mit TAB-Regeln (VDE-AR-N 4100)
+8. Stromlaufplan, Label/Moser

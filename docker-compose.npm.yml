@@ -1,0 +1,15 @@
+# Optional: Web-Container zusätzlich in das Docker-Netzwerk des Nginx Proxy Managers hängen.
+# Dann leitet NPM direkt an "verteilerplaner-web:8080" weiter (Containername statt IP).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.npm.yml up -d
+#
+# NPM_NETWORK = Name des Netzwerks, in dem NPM läuft (docker network ls), z. B. "proxynet".
+# Wer den Port danach nicht mehr im LAN braucht: in .env HTTP_BIND=127.0.0.1 setzen.
+services:
+  web:
+    networks: [vp, npm]
+
+networks:
+  npm:
+    name: ${NPM_NETWORK:-proxynet}
+    external: true

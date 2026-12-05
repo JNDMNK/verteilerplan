@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- Verteilerplaner: API. Container-Name MUSS "api" als Netzwerk-Alias haben (ExtraParams) -->
+<Container version="2">
+  <Name>verteilerplaner-api</Name>
+  <Repository>ghcr.io/jndmnk/verteilerplaner-api:latest</Repository>
+  <Registry>https://github.com/JNDMNK/verteilerplan-/pkgs/container/verteilerplaner-api</Registry>
+  <Network>verteilerplaner</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/JNDMNK/verteilerplan-</Support>
+  <Overview>API des Verteilerplaners (Node.js). Kein Port nach außen – der Zugriff erfolgt über verteilerplaner-web. Datenbank-Migrationen laufen beim Start automatisch.</Overview>
+  <Category>Productivity: Tools:</Category>
+  <ExtraParams>--user 99:100 --restart unless-stopped --network-alias api</ExtraParams>
+  <Config Name="Daten" Target="/data" Default="/mnt/user/appdata/verteilerplaner/data" Mode="rw" Description="Uploads, Logo, Exporte (Besitzer 99:100)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/verteilerplaner/data</Config>
+  <Config Name="POSTGRES_HOST" Target="POSTGRES_HOST" Default="verteilerplaner-db" Description="Containername der Datenbank" Type="Variable" Display="advanced" Required="true" Mask="false">verteilerplaner-db</Config>
+  <Config Name="POSTGRES_USER" Target="POSTGRES_USER" Default="verteilerplaner" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">verteilerplaner</Config>
+  <Config Name="POSTGRES_PASSWORD" Target="POSTGRES_PASSWORD" Default="" Description="wie im DB-Container" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="POSTGRES_DB" Target="POSTGRES_DB" Default="verteilerplaner" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">verteilerplaner</Config>
+  <Config Name="APP_SECRET" Target="APP_SECRET" Default="" Description="mind. 32 Zeichen (openssl rand -hex 32), danach nicht mehr ändern" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="SETUP_TOKEN" Target="SETUP_TOKEN" Default="" Description="Einmal-Token für die Ersteinrichtung" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="PUBLIC_URL" Target="PUBLIC_URL" Default="https://verteiler.meine-firma.de" Description="Adresse aus Nginx Proxy Manager" Type="Variable" Display="always" Required="false" Mask="false">https://verteiler.meine-firma.de</Config>
+  <Config Name="COOKIE_SECURE" Target="COOKIE_SECURE" Default="auto" Description="auto | true | false" Type="Variable" Display="advanced" Required="false" Mask="false">auto</Config>
+  <Config Name="TRUST_PROXY" Target="TRUST_PROXY" Default="loopback,linklocal,uniquelocal" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">loopback,linklocal,uniquelocal</Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Berlin" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Berlin</Config>
+</Container>

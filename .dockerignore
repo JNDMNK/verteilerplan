@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/dev-dist
+.git
+.env
+appdata
+docs
+unraid
+testdata

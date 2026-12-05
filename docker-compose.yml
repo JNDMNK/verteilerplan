@@ -1,0 +1,117 @@
+# Verteilerplaner – Start: docker compose up -d --build
+# Konfiguration in .env (Vorlage: .env.example). Unraid: Compose-Manager-Plugin, siehe README.
+name: verteilerplaner
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-db-env: &db-env
+  POSTGRES_USER: ${POSTGRES_USER:-verteilerplaner}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD in .env setzen}
+  POSTGRES_DB: ${POSTGRES_DB:-verteilerplaner}
+  TZ: ${TZ:-Europe/Berlin}
+
+services:
+  # Legt die appdata-Ordner an und setzt Besitzer PUID:PGID, beendet sich danach.
+  init:
+    image: alpine:3.22
+    container_name: verteilerplaner-init
+    restart: "no"
+    command: >
+      sh -c "mkdir -p /appdata/postgres /appdata/data /appdata/backups &&
+             chown ${PUID:-99}:${PGID:-100} /appdata /appdata/postgres &&
+             chown -R ${PUID:-99}:${PGID:-100} /appdata/data /appdata/backups &&
+             echo 'appdata bereit'"
+    volumes:
+      - ${APPDATA_PATH:-/mnt/user/appdata/verteilerplaner}:/appdata
+
+  db:
+    <<: *common
+    image: postgres:16-alpine
+    container_name: verteilerplaner-db
+    user: "${PUID:-99}:${PGID:-100}"
+    environment:
+      <<: *db-env
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - ${APPDATA_PATH:-/mnt/user/appdata/verteilerplaner}/postgres:/var/lib/postgresql/data
+    # KEIN ports-Eintrag: Datenbank ist nur im internen Netz erreichbar
+    networks: [vp]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    depends_on:
+      init: { condition: service_completed_successfully }
+
+  api:
+    <<: *common
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args: { VERSION: "${VP_VERSION:-0.1.0}" }
+    image: ${VP_IMAGE_PREFIX:-verteilerplaner}/verteilerplaner-api:${VP_VERSION:-0.1.0}
+    container_name: verteilerplaner-api
+    user: "${PUID:-99}:${PGID:-100}"
+    environment:
+      <<: *db-env
+      POSTGRES_HOST: db
+      APP_SECRET: ${APP_SECRET:?APP_SECRET in .env setzen (openssl rand -hex 32)}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-auto}
+      TRUST_PROXY: ${TRUST_PROXY:-loopback,linklocal,uniquelocal}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
+      LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - ${APPDATA_PATH:-/mnt/user/appdata/verteilerplaner}/data:/data
+    networks: [vp]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    <<: *common
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args: { VERSION: "${VP_VERSION:-0.1.0}" }
+    image: ${VP_IMAGE_PREFIX:-verteilerplaner}/verteilerplaner-web:${VP_VERSION:-0.1.0}
+    container_name: verteilerplaner-web
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+    # Der einzige Port nach außen (Ziel für Nginx Proxy Manager)
+    ports:
+      - "${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-8088}:8080"
+    networks: [vp]
+    depends_on:
+      api: { condition: service_healthy }
+
+  backup:
+    <<: *common
+    build:
+      context: docker/backup
+    image: ${VP_IMAGE_PREFIX:-verteilerplaner}/verteilerplaner-backup:${VP_VERSION:-0.1.0}
+    container_name: verteilerplaner-backup
+    user: "${PUID:-99}:${PGID:-100}"
+    environment:
+      <<: *db-env
+      POSTGRES_HOST: db
+      BACKUP_TIME: ${BACKUP_TIME:-03:30}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_ON_START: ${BACKUP_ON_START:-false}
+    volumes:
+      - ${APPDATA_PATH:-/mnt/user/appdata/verteilerplaner}/backups:/backups
+    networks: [vp]
+    depends_on:
+      db: { condition: service_healthy }
+
+networks:
+  vp:
+    name: verteilerplaner
