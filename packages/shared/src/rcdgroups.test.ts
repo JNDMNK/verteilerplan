@@ -91,3 +91,48 @@ describe('LS stehen immer direkt hinter ihrem FI', () => {
     expect(rcdGroupsIntact(fixed.devices, 4)).toBe(true);
   });
 });
+
+describe('4-poliger FI bekommt eine eigene Reihe', () => {
+  function plan4(): { plan: PlanDocument; fi1: Device; fi2: Device; fi2p: Device } {
+    const fi1 = createDevice({ kind: 'rcd', label: 'FI1' });
+    const fi2 = createDevice({ kind: 'rcd', label: 'FI2' });
+    const fi2p = createDevice({ kind: 'rcd', label: 'FI2p', poles: 2 });
+    let plan = setEnclosure(emptyPlan('uv'), makeEnclosure(2, 5));
+    plan = addDevices(plan, [
+      createDevice({ kind: 'main_switch', label: 'HS' }),
+      fi1, createDevice({ kind: 'mcb', upstreamId: fi1.id, label: 'a1' }),
+      fi2, createDevice({ kind: 'mcb', upstreamId: fi2.id, label: 'b1' }),
+      fi2p, createDevice({ kind: 'mcb', upstreamId: fi2p.id, label: 'c1' }),
+      createDevice({ kind: 'mcb', label: 'frei' }),
+    ]);
+    return { plan, fi1, fi2, fi2p };
+  }
+
+  it('automatisch: jede 4p-FI-Gruppe in eigener Reihe, 2p-FI darf sich die Reihe teilen', () => {
+    const { plan } = plan4();
+    expect(rows(plan).filter((r) => r.length)).toEqual([['HS'], ['FI1', 'a1'], ['FI2', 'b1'], ['FI2p', 'c1', 'frei']]);
+  });
+
+  it('Gerät in die Reihe eines 4p-FI ziehen → rutscht in die nächste Reihe', () => {
+    const { plan } = plan4();
+    const frei = plan.devices.find((d) => d.label === 'frei')!;
+    // hinter das Ende der FI2p-Gruppe in Reihe 0 neben den Hauptschalter: erlaubt
+    let devs = moveDevice(plan.devices, frei.id, 0, 1, plan.enclosure!).devices;
+    expect(rows({ ...plan, devices: devs })[0]).toEqual(['HS', 'frei']);
+    // vor FI1 in dessen Reihe: FI1 beginnt trotzdem eine eigene Reihe
+    devs = moveDevice(plan.devices, frei.id, 1, 0, plan.enclosure!).devices;
+    const r = rows({ ...plan, devices: devs }).filter((x) => x.length);
+    expect(r).toContainEqual(['FI1', 'a1']);
+    expect(r.find((x) => x.includes('frei'))).not.toContain('FI1');
+  });
+
+  it('4p-FI-Gruppe breiter als eine Reihe läuft in der nächsten weiter, danach neue Reihe', () => {
+    const fi = createDevice({ kind: 'rcd', label: 'FI' });
+    let plan = setEnclosure(emptyPlan('uv'), makeEnclosure(1, 4));
+    plan = addDevices(plan, [fi, ...Array.from({ length: 10 }, (_, i) => createDevice({ kind: 'mcb', upstreamId: fi.id, label: `k${i}` })), createDevice({ kind: 'mcb', label: 'frei' })]);
+    const r = rows(plan);
+    expect(r[0]).toEqual(['FI', 'k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6', 'k7']);
+    expect(r[1]).toEqual(['k8', 'k9']);
+    expect(r[2]).toEqual(['frei']);
+  });
+});

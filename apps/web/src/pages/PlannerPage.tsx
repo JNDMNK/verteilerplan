@@ -125,7 +125,7 @@ function Planner({ project }: { project: Project }) {
             <CapacityBar plan={plan} />
             <DistributionDrawing plan={plan} selectedId={selected} highlightIds={highlight} readOnly={!canWrite}
               onSelect={setSelected} onMove={canWrite ? onMove : undefined} />
-            <p className="muted small">Geräte zum Umsortieren ziehen, antippen zum Bearbeiten. LS bleiben immer direkt hinter ihrem FI. Ein LS, der in die Gruppe eines anderen FI gezogen wird, gehört danach zu diesem FI.</p>
+            <p className="muted small">Geräte zum Umsortieren ziehen, antippen zum Bearbeiten. LS bleiben immer direkt hinter ihrem FI, jeder 4-polige FI hat eine eigene Reihe. Ein LS, der in die Gruppe eines anderen FI gezogen wird, gehört danach zu diesem FI.</p>
             {selected && <SelectedDevice plan={plan} id={selected} set={set} readOnly={!canWrite} onClose={() => setSelected(null)} />}
           </div>
           <HintList hints={hints} plan={plan} set={set} onSelect={setSelected} canWrite={canWrite} />

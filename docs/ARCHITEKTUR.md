@@ -161,6 +161,10 @@ nicht nur im Frontend ausgeblendet.
 
 Eigene Vorlagen liegen in der Tabelle `templates` (Migration `002_templates.sql`).
 
+* Feste Anordnungsregeln (`layout.ts`, `enforceRcdGroups`, nach jeder Änderung): Geräte eines FI stehen direkt hinter
+  ihm; jeder 4-polige FI bekommt mit seinen Geräten eine eigene Reihe. Drag & Drop in eine fremde FI-Gruppe ordnet
+  LS/AFDD diesem FI zu, ein FI zieht seine Geräte mit.
+
 ## 4b. Kalkulation und Angebot (Etappe 3)
 
 | Modul | Inhalt |

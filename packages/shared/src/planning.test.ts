@@ -64,11 +64,11 @@ describe('TE und Anordnung', () => {
   });
 
   it('Drag & Drop: Gerät in andere Reihe verschieben', () => {
-    const p = setEnclosure(samplePlan(), makeEnclosure(2, 3));
-    const ls = p.devices.find((d) => d.kind === 'mcb')!;
-    const r = moveDevice(p.devices, ls.id, 2, 0, p.enclosure!);
+    const p = addDevices(setEnclosure(samplePlan(), makeEnclosure(2, 4)), [createDevice({ kind: 'mcb' })]);
+    const ls = p.devices[p.devices.length - 1]!; // LS ohne FI
+    const r = moveDevice(p.devices, ls.id, 3, 0, p.enclosure!);
     const moved = r.devices.find((d) => d.id === ls.id)!;
-    expect(moved.placement).toEqual({ row: 2, slot: 0 });
+    expect(moved.placement).toEqual({ row: 3, slot: 0 });
     // Reihenfolge des Arrays bleibt erhalten
     expect(r.devices.map((d) => d.id)).toEqual(p.devices.map((d) => d.id));
   });

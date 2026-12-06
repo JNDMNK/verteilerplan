@@ -9,14 +9,20 @@
  *
  * Positionen werden in TE ab dem linken Rand der Reihe gespeichert (`placement.slot`).
  *
- * Feste Regel: Die Geräte hinter einem FI sitzen in der Zeichnung immer direkt nach diesem FI
- * (`enforceRcdGroups`). Das gilt nach jeder Änderung, auch nach Drag & Drop.
+ * Feste Regeln (`enforceRcdGroups`, gelten nach jeder Änderung, auch nach Drag & Drop):
+ * - Die Geräte hinter einem FI sitzen immer direkt nach diesem FI.
+ * - Ein 4-poliger FI bekommt mit seinen Geräten eine eigene Reihe (beginnt vorne, danach kommt in
+ *   dieser Reihe nichts anderes). Ist die Gruppe breiter als eine Reihe, geht sie in der nächsten weiter.
  */
 import type { Device, Enclosure, PlanDocument } from './plan.js';
 import { ENCLOSURE_SERIES, makeEnclosure, TE_PER_FIELD } from './catalog.js';
 
 const INFEED_KINDS = new Set(['main_switch', 'sls', 'spd']);
 const OTHER_KINDS = new Set(['contactor', 'bell_transformer', 'timer', 'terminal', 'other']);
+/** 4-poliger FI: eigene Reihe für ihn und seine Geräte */
+export function needsOwnRow(d: Device): boolean {
+  return d.kind === 'rcd' && d.poles === 4;
+}
 /** Geräte, die per Drag & Drop einem anderen FI zugeordnet werden */
 const REASSIGNABLE = new Set(['mcb', 'afdd']);
 
@@ -121,12 +127,15 @@ export function autoLayout(devices: Device[], enclosure: Enclosure): LayoutResul
     placed.set(d.id, { row, slot: s });
     used = s + d.teWidth;
   };
+  let closeRow = false;
   for (const g of deviceGroups(devices)) {
-    if (used > 0 && simulate(used, g) > cap + 1e-9 && simulate(0, g) <= cap + 1e-9) {
+    const own = needsOwnRow(g[0]!);
+    if (used > 0 && (own || closeRow || (simulate(used, g) > cap + 1e-9 && simulate(0, g) <= cap + 1e-9))) {
       row++;
       used = 0;
     }
     g.forEach(put);
+    closeRow = own;
   }
   const out = devices.map((d) => ({ ...d, placement: placed.get(d.id) ?? { row: 0, slot: 0 } }));
   return finish(out, enclosure);
@@ -159,7 +168,7 @@ export function rcdGroupsIntact(devices: Device[], rowCount: number): boolean {
  * was nicht mehr passt, rutscht in die nächste Reihe.
  */
 export function enforceRcdGroups(devices: Device[], enclosure: Enclosure): Device[] {
-  if (rcdGroupsIntact(devices, enclosure.rows)) return devices;
+  if (!devices.some((d) => d.kind === 'rcd' && d.placement)) return devices;
   const rcdIds = new Set(devices.filter((d) => d.kind === 'rcd' && d.placement).map((d) => d.id));
   const placedDevs = devices.filter((d) => d.placement);
   const flat = rowsOf(placedDevs, enclosure.rows).flat();
@@ -179,9 +188,15 @@ export function enforceRcdGroups(devices: Device[], enclosure: Enclosure): Devic
   const pos = new Map<string, { row: number; slot: number }>();
   let row = 0;
   let used = 0;
+  let closeRow = false;
   for (const { d, lead } of seq) {
     const want = d.placement!.row;
-    if (lead && want > row) { row = want; used = 0; }
+    if (lead) {
+      const own = needsOwnRow(d) && rcdIds.has(d.id);
+      if (want > row) { row = want; used = 0; }
+      else if (used > 0 && (own || closeRow)) { row++; used = 0; }
+      closeRow = own;
+    }
     let sl = slotFor(used, d.teWidth, pf);
     if (sl + d.teWidth > cap + 1e-9 && used > 0) { row++; sl = 0; }
     pos.set(d.id, { row, slot: sl });
@@ -282,8 +297,14 @@ export function moveDevice(devices: Device[], id: string, row: number, index: nu
     const flat = rowsOf(moved, enclosure.rows).flat();
     const i = flat.findIndex((d) => d.id === id);
     const prev = i > 0 ? flat[i - 1] : undefined;
-    // hinter einem FI oder einem seiner Geräte abgelegt → gehört zu diesem FI; sonst rutscht es zurück zu seinem FI
-    const target = prev ? (prev.kind === 'rcd' ? prev.id : rcdParent(prev, rcdIds)) : undefined;
+    const next = flat[i + 1];
+    const me = flat[i]!;
+    // hinter einem FI oder einem seiner Geräte in derselben Reihe abgelegt → gehört zu diesem FI;
+    // am Reihenanfang nur, wenn dort eine FI-Gruppe weiterläuft; sonst rutscht es zurück zu seinem FI
+    const sameRow = prev && prev.placement!.row === me.placement!.row;
+    const target = sameRow
+      ? (prev!.kind === 'rcd' ? prev!.id : rcdParent(prev!, rcdIds))
+      : next && next.placement!.row === me.placement!.row ? rcdParent(next, rcdIds) : undefined;
     if (target && target !== rcdParent(dev, rcdIds)) {
       moved = moved.map((d) => (d.id === id ? { ...d, upstreamId: target } : d));
     }
