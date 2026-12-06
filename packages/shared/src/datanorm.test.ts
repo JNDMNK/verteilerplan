@@ -72,3 +72,20 @@ describe('DATANORM Warengruppen (S-Sätze)', () => {
     expect(r.errors).toHaveLength(1);
   });
 });
+
+describe('DATANORM in Abschnitten (große Kataloge)', () => {
+  it('liefert dasselbe Ergebnis wie am Stück, inkl. Zeilennummern', async () => {
+    const { datanormChunks, detectDatanormEncoding } = await import('./datanorm.js');
+    const bytes = new Uint8Array(readFileSync(fileURLToPath(new URL('../../../testdata/beispiel-datanorm4.001', import.meta.url))));
+    const whole = parseDatanorm(decodeDatanorm(bytes).text + 'X;kaputt\r\n');
+    const enc = detectDatanormEncoding(bytes);
+    expect(enc).toBe('cp850');
+    let r: ReturnType<typeof parseDatanorm> | undefined;
+    const withBad = new Uint8Array([...bytes, ...new TextEncoder().encode('X;kaputt\r\n')]);
+    for (const c of datanormChunks(withBad, enc, 200)) r = parseDatanorm(c.text, r, c.lineOffset);
+    expect([...r!.articles.values()]).toEqual([...whole.articles.values()]);
+    expect(r!.discounts).toEqual(whole.discounts);
+    expect(r!.errors).toEqual(whole.errors);
+    expect(r!.version).toBe(whole.version);
+  });
+});

@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { gunzipSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import {
-  ApplyPricesSchema, CreateFromSupplierSchema, DatanormImportSchema, decodeDatanorm, DiscountListSchema, guessArticleFromText,
+  ApplyPricesSchema, CreateFromSupplierSchema, DatanormImportSchema, datanormChunks, decodeDatanorm, detectDatanormEncoding, DiscountListSchema, guessArticleFromText,
   netUnitPrice, parseDatanorm, SupplierInputSchema, SupplierLinkSchema, ArticleInputSchema,
   type ApplyPricesResult, type DatanormImportInput, type DatanormImportResult, type DatanormJob, type DatanormPriceChange, type DiscountGroup, type DnResult, type Supplier,
 } from '@vp/shared';
@@ -145,15 +145,22 @@ export default async function supplierRoutes(app: FastifyInstance) {
     const errors: DatanormImportResult['errors'] = [];
     const encodings = new Set<string>();
     progress('Dateien lesen', 0, body.files.length);
-    for (const [fi, f] of body.files.entries()) {
+    for (const f of body.files) {
       await yieldLoop();
-      progress(`Datei ${f.name} lesen`, fi, body.files.length);
-      const { text, encoding } = decodeDatanorm(decodeFile(f));
+      const bytes = decodeFile(f);
+      f.data = ''; // Base64 freigeben (Speicher)
+      const encoding = detectDatanormEncoding(bytes);
       encodings.add(encoding);
       const before = parsed?.errors.length ?? 0;
-      parsed = parseDatanorm(text, parsed);
-      for (const e of parsed.errors.slice(before)) errors.push({ file: f.name, ...e });
+      // in Abschnitten lesen: der Server bleibt ansprechbar (Statusabfragen, andere Nutzer)
+      for (const c of datanormChunks(bytes, encoding)) {
+        parsed = parseDatanorm(c.text, parsed, c.lineOffset);
+        progress(`Datei ${f.name} lesen`, Math.round(c.bytesDone / 1024), Math.round(bytes.length / 1024));
+        await yieldLoop();
+      }
+      for (const e of (parsed?.errors ?? []).slice(before)) errors.push({ file: f.name, ...e });
     }
+    if (!parsed) throw new HttpError(400, 'Die Dateien sind leer.', 'NO_RECORDS');
     const r = parsed!;
     const warnings: string[] = [];
     if (r.version === null) warnings.push('Kein DATANORM-Vorlaufsatz (V) gefunden – Version unbekannt. Bitte Vorschau sorgfältig prüfen.');
@@ -182,7 +189,9 @@ export default async function supplierRoutes(app: FastifyInstance) {
 
       const changes: DatanormPriceChange[] = [];
       const rows = [...r.articles.values()];
+      let n = 0;
       for (const a of rows) {
+        if (++n % 50000 === 0) { progress('Vergleich mit dem Bestand', n, rows.length); await yieldLoop(); }
         const old = existing.get(a.number);
         if (!old) { result.created++; continue; }
         if (a.price === undefined) { result.unchanged++; continue; }

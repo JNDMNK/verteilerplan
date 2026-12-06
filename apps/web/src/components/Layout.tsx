@@ -10,6 +10,13 @@ export function Layout() {
   const { me, logout } = useAuth();
   const online = useOnline();
   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW();
+  // Server wurde aktualisiert, der Browser zeigt aber noch die zwischengespeicherte alte Oberfläche
+  const stale = !!me?.version && me.version !== 'dev' && __APP_VERSION__ !== me.version;
+  async function refresh() {
+    try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch { /* egal */ }
+    if (needRefresh) await updateServiceWorker(true);
+    setTimeout(() => window.location.reload(), 800);
+  }
 
   // Offline gesammelte Planänderungen beim Start und bei Wiederverbindung übertragen
   useEffect(() => {
@@ -40,10 +47,10 @@ export function Layout() {
           <button className="btn btn-ghost" onClick={() => void logout()}>Abmelden</button>
         </div>
       </header>
-      {needRefresh && (
+      {(needRefresh || stale) && (
         <div className="update-bar">
-          Neue Version verfügbar.
-          <button className="btn btn-small" onClick={() => void updateServiceWorker(true)}>Jetzt aktualisieren</button>
+          Neue Version verfügbar{stale ? ` (Server ${me?.version}, diese Seite ${__APP_VERSION__})` : ''}.
+          <button className="btn btn-small" onClick={() => void refresh()}>Jetzt aktualisieren</button>
         </div>
       )}
       <main className="content">

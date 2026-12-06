@@ -62,13 +62,61 @@ export interface DnResult {
 const CP850 =
   'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■ ';
 
+let CP850_TABLE: string[] | null = null;
 export function decodeCp850(bytes: Uint8Array): string {
-  let s = '';
+  CP850_TABLE ??= Array.from({ length: 256 }, (_, b) => (b < 0x80 ? String.fromCharCode(b) : CP850[b - 0x80]!));
+  const t = CP850_TABLE;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += 8192) {
+    let s = '';
+    const end = Math.min(bytes.length, i + 8192);
+    for (let j = i; j < end; j++) s += t[bytes[j]!];
+    parts.push(s);
+  }
+  return parts.join('');
+}
+
+export type DnEncoding = 'utf-8' | 'cp850' | 'windows-1252';
+
+/** Zeichensatz erkennen, ohne den ganzen Text auf einmal zu erzeugen (große Kataloge) */
+export function detectDatanormEncoding(bytes: Uint8Array): DnEncoding {
+  const dec = new TextDecoder('utf-8', { fatal: true });
+  try {
+    const step = 16 << 20;
+    for (let i = 0; i < bytes.length; i += step) dec.decode(bytes.subarray(i, i + step), { stream: i + step < bytes.length });
+    return 'utf-8';
+  } catch { /* kein gültiges UTF-8 */ }
+  let dos = 0, win = 0;
   for (let i = 0; i < bytes.length; i++) {
     const b = bytes[i]!;
-    s += b < 0x80 ? String.fromCharCode(b) : CP850[b - 0x80];
+    if (b < 0x80) continue;
+    if (b === 0x81 || b === 0x84 || b === 0x94 || b === 0x8e || b === 0x99 || b === 0x9a || b === 0xe1) dos++;
+    else if (b === 0xfc || b === 0xe4 || b === 0xf6 || b === 0xc4 || b === 0xd6 || b === 0xdc || b === 0xdf) win++;
   }
-  return s;
+  return dos > win ? 'cp850' : 'windows-1252';
+}
+
+/**
+ * Zerlegt eine (große) DATANORM-Datei an Zeilengrenzen in Textabschnitte.
+ * So bleibt der Server zwischen den Abschnitten ansprechbar und es entsteht kein Riesen-String.
+ */
+export function* datanormChunks(bytes: Uint8Array, encoding: DnEncoding, chunkBytes = 4 << 20): Generator<{ text: string; lineOffset: number; bytesDone: number }> {
+  const utf8 = new TextDecoder('utf-8');
+  const w1252 = new TextDecoder('windows-1252');
+  let pos = 0, lineOffset = 0;
+  while (pos < bytes.length) {
+    let end = Math.min(bytes.length, pos + chunkBytes);
+    if (end < bytes.length) {
+      const nl = bytes.lastIndexOf(0x0a, end - 1);
+      if (nl >= pos) end = nl + 1;
+    }
+    const slice = bytes.subarray(pos, end);
+    let text = encoding === 'cp850' ? decodeCp850(slice) : (encoding === 'utf-8' ? utf8 : w1252).decode(slice);
+    if (pos === 0) text = text.replace(/^\uFEFF/, '');
+    yield { text, lineOffset, bytesDone: end };
+    for (let i = 0; i < slice.length; i++) if (slice[i] === 0x0a) lineOffset++;
+    pos = end;
+  }
 }
 
 /** Erkennt UTF-8, CP850 oder Windows-1252 und liefert Text */
@@ -126,7 +174,7 @@ function parseHeaderDate(s: string): string | null {
 // Parser
 // ---------------------------------------------------------------------------
 
-export function parseDatanorm(text: string, into?: DnResult): DnResult {
+export function parseDatanorm(text: string, into?: DnResult, lineOffset = 0): DnResult {
   const r: DnResult = into ?? {
     version: null, date: null, supplierText: '', articles: new Map(), deleted: new Set(), discounts: [], productGroups: new Map(), counts: {}, errors: [],
   };
@@ -143,7 +191,7 @@ export function parseDatanorm(text: string, into?: DnResult): DnResult {
     if (!line.trim()) continue;
     const type = line[0]!.toUpperCase();
     r.counts[type] = (r.counts[type] ?? 0) + 1;
-    const no = i + 1;
+    const no = i + 1 + lineOffset;
     if (type === 'V') {
       if (line[1] === ';') {
         const f = line.split(';');

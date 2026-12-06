@@ -222,7 +222,7 @@ function DatanormImport({ supplier, onDone }: { supplier: Supplier; onDone: () =
       {packing && <p className="muted">Dateien werden vorbereitet …</p>}
       {run.isPending && (
         <div role="status">
-          <p className="muted">{job ? `${job.phase}${job.total ? ` – ${fmtNum(job.done, 0)} von ${fmtNum(job.total, 0)}` : ''} …` : 'Wird hochgeladen …'}</p>
+          <p className="muted">{job ? `${job.phase}${job.total ? ` – ${Math.min(100, Math.round((job.done / job.total) * 100))} %` : ''} …` : 'Wird hochgeladen …'}</p>
           {job && job.total > 0 && <progress max={job.total} value={job.done} style={{ width: '100%' }} />}
           <p className="hint">Große Kataloge brauchen einige Minuten. Die Seite kann offen bleiben, der Import läuft auf dem Server.</p>
         </div>

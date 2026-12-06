@@ -273,7 +273,7 @@ Händler-Zugang testen und Abweichungen melden.
 ```bash
 cd /mnt/user/appdata/verteilerplaner/app
 git pull
-# optional die Version in .env hochsetzen (VP_VERSION=0.6.1), damit alte Images erhalten bleiben
+# optional die Version in .env hochsetzen (VP_VERSION=0.6.2), damit alte Images erhalten bleiben
 docker compose up -d --build
 ```
 
