@@ -5,7 +5,8 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { PublicOffer } from '@vp/shared';
+import { safeFileName, type PublicOffer } from '@vp/shared';
+import { loadPdf, saveBlob } from '../exports/download';
 import { ApiError, get, post } from '../api';
 import { OfferDocument } from '../components/OfferDocument';
 import { ErrorBox, TextArea, TextField } from '../components/ui';
@@ -17,6 +18,7 @@ export function PublicOfferPage() {
   const q = useQuery({ queryKey: ['public-offer', token], queryFn: () => get<PublicOffer>(`/api/public/offers/${token}`), retry: false });
   const [decision, setDecision] = useState<'accept' | 'decline' | null>(null);
   const [form, setForm] = useState({ name: '', comment: '', confirm: false });
+  const [pdfBusy, setPdfBusy] = useState(false);
   const respond = useMutation({
     mutationFn: () => post<PublicOffer>(`/api/public/offers/${token}/respond`, { decision, name: form.name, comment: form.comment, ...(decision === 'accept' ? { confirm: form.confirm } : {}) }),
     onSuccess: (d) => { qc.setQueryData(['public-offer', token], d); setDecision(null); },
@@ -35,12 +37,21 @@ export function PublicOfferPage() {
     );
   }
   const o = q.data;
+  async function downloadPdf() {
+    setPdfBusy(true);
+    try { saveBlob(`Angebot_${safeFileName(o.snapshot.number)}.pdf`, await (await loadPdf()).offerPdf(o.snapshot)); }
+    catch { window.print(); }
+    finally { setPdfBusy(false); }
+  }
   const open = o.status === 'versendet' && !o.expired;
   return (
     <div className="public-page">
       <div className="public-bar no-print">
         <strong>{o.snapshot.company.name}</strong>
-        <button className="btn btn-small" onClick={() => window.print()}>Drucken / PDF</button>
+        <div className="actions">
+          <button className="btn btn-small btn-primary" disabled={pdfBusy} onClick={() => void downloadPdf()}>{pdfBusy ? 'PDF …' : 'PDF herunterladen'}</button>
+          <button className="btn btn-small" onClick={() => window.print()}>Drucken</button>
+        </div>
       </div>
       {o.status === 'angenommen' && <div className="alert alert-ok no-print">Vielen Dank! Sie haben das Angebot am {fmtDateTime(o.respondedAt)} angenommen ({o.respondedName}). Wir melden uns bei Ihnen.</div>}
       {o.status === 'abgelehnt' && <div className="alert alert-warn no-print">Sie haben das Angebot am {fmtDateTime(o.respondedAt)} abgelehnt. Vielen Dank für Ihre Rückmeldung.</div>}

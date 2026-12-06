@@ -51,6 +51,7 @@ export function ArticlesPage() {
           <h1>Artikelstamm</h1>
           <p className="muted small">Geräte, Schränke und Zubehör mit EK, Montagezeit und Merkmalen. Die Kalkulation sucht passende Artikel automatisch über Typ und Merkmale.</p>
         </div>
+        <div className="actions"><a className="btn" href="/api/articles/export.csv" download>CSV exportieren</a></div>
       </div>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'artikel'} onClick={() => setTab('artikel')}>Artikel</button>

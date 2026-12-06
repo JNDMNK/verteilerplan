@@ -5,12 +5,13 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { OFFER_STATUS, OFFER_STATUS_LABELS, type CalculationResult, type OfferSnapshot, type OfferStatus } from '@vp/shared';
+import { calculationCsv, calculationToGaeb, OFFER_STATUS, OFFER_STATUS_LABELS, safeFileName, type GaebPhase, type CalculationResult, type OfferSnapshot, type OfferStatus } from '@vp/shared';
 import { del, get, patch, post } from '../api';
 import { useAuth } from '../auth';
 import { OfferDocument } from '../components/OfferDocument';
 import { Badge, ErrorBox, Modal, TextArea, TextField } from '../components/ui';
 import { fmtDateTime, fmtEur, fmtIsoDate } from '../format';
+import { loadPdf, saveBlob, saveText } from '../exports/download';
 
 export interface OfferListItem {
   id: string; projectId: string; number: string; title: string; status: OfferStatus; validUntil: string;
@@ -49,7 +50,27 @@ export function OfferPage() {
   const [form, setForm] = useState({ title: '', intro: '', closing: '', validUntil: '' });
   const [copied, setCopied] = useState(false);
 
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [exportError, setExportError] = useState<unknown>(null);
   const o = q.data;
+  const fileBase = o ? safeFileName(`Angebot_${o.number}_${o.snapshot.customer.name}`) : '';
+  async function downloadPdf() {
+    if (!o) return;
+    setPdfBusy(true); setExportError(null);
+    try { saveBlob(`${fileBase}.pdf`, await (await loadPdf()).offerPdf(o.snapshot)); }
+    catch (err) { setExportError(err); }
+    finally { setPdfBusy(false); }
+  }
+  function exportGaeb(phase: GaebPhase) {
+    if (!o) return;
+    const s = o.snapshot;
+    saveText(`${fileBase}.X${phase}`, calculationToGaeb({
+      phase, number: s.number, title: s.title, date: s.date, project: s.project,
+      company: { name: s.company.name, street: s.company.street, zip: s.company.zip, city: s.company.city, phone: s.company.phone, email: s.company.email },
+      customer: { name: s.customer.name, street: s.customer.street, zip: s.customer.zip, city: s.customer.city },
+      calculation: s.calculation, progName: `Verteilerplaner ${me?.version ?? ''}`.trim(),
+    }), 'application/xml');
+  }
   if (q.isLoading) return <p className="muted">Lädt …</p>;
   if (!o) return <ErrorBox error={q.error ?? new Error('Angebot nicht gefunden')} />;
   const draft = o.status === 'entwurf';
@@ -67,12 +88,13 @@ export function OfferPage() {
           </div>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => window.print()}>Drucken / PDF</button>
+          <button className="btn btn-primary" onClick={() => void downloadPdf()} disabled={pdfBusy}>{pdfBusy ? 'PDF wird erstellt …' : 'PDF herunterladen'}</button>
+          <button className="btn" onClick={() => window.print()}>Drucken</button>
           {canWrite && draft && <button className="btn" onClick={() => { setForm({ title: o.snapshot.title, intro: o.snapshot.intro, closing: o.snapshot.closing, validUntil: o.validUntil }); setEditing(true); }}>Texte bearbeiten</button>}
           {canWrite && draft && <button className="btn" onClick={() => recalc.mutate()} disabled={recalc.isPending}>Neu berechnen</button>}
         </div>
       </div>
-      <ErrorBox error={update.error ?? recalc.error ?? share.error ?? unshare.error ?? remove.error} />
+      <ErrorBox error={update.error ?? recalc.error ?? share.error ?? unshare.error ?? remove.error ?? exportError} />
       {outdated && (
         <div className="alert alert-warn no-print">
           Die Planung wurde nach Erstellung dieses Angebots geändert.
@@ -130,6 +152,17 @@ export function OfferPage() {
               <button className="btn btn-small btn-danger" style={{ marginTop: '0.75rem' }} onClick={() => { if (confirm(`Angebot ${o.number} löschen?`)) remove.mutate(); }}>Angebot löschen</button>
             </section>
           )}
+
+          <section className="card">
+            <h2>Export</h2>
+            <div className="actions">
+              <button className="btn btn-small" onClick={() => exportGaeb(86)}>GAEB X86</button>
+              <button className="btn btn-small" onClick={() => exportGaeb(83)}>GAEB X83</button>
+              <button className="btn btn-small" onClick={() => exportGaeb(84)}>GAEB X84</button>
+              <button className="btn btn-small" onClick={() => saveText(`${fileBase}.csv`, calculationCsv(o.snapshot.calculation), 'text/csv')}>Positionen (CSV)</button>
+            </div>
+            <p className="hint">GAEB DA XML 3.2 für Streit V.1 o. ä.: X86 = Texte und Preise in einer Datei; X83 (Texte) + X84 (Preise) für Programme, die die Angebotsphasen getrennt einlesen.</p>
+          </section>
 
           {o.internal && (
             <section className="card">

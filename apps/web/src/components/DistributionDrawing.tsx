@@ -9,13 +9,11 @@
  */
 import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import {
-  DEVICE_HEIGHT_MM, deviceShortLabel, enclosureLabel, fieldTe, FIELD_WIDTH_MM, ROW_HEIGHT_MM, rowsOf, TE_MM,
+  DEVICE_HEIGHT_MM, deviceShortLabel, DRAWING_MARGIN, drawingGeometry, enclosureLabel, ROW_HEIGHT_MM, TE_MM,
   type Device, type DeviceKind, type PlanDocument,
 } from '@vp/shared';
 
-const MARGIN = 30;          // Rand um das Gehäuse
-const INNER = 20;           // Innenabstand
-const BARS_H = 50;          // Bereich für N/PE-Klemmen unten
+const MARGIN = DRAWING_MARGIN;
 
 const COLORS: Record<DeviceKind, { fill: string; band: string; text: string }> = {
   main_switch: { fill: '#e2e8f0', band: '#c53030', text: '#1a202c' },
@@ -46,24 +44,7 @@ export function DistributionDrawing({ plan, selectedId, highlightIds, readOnly, 
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; x: number; y: number; startX: number; startY: number; moved: boolean } | null>(null);
   const enc = plan.enclosure;
 
-  const geo = useMemo(() => {
-    if (!enc) return null;
-    const pf = fieldTe(enc);
-    const fieldW = Math.max(FIELD_WIDTH_MM, pf * TE_MM + 2 * INNER);
-    const rows = rowsOf(plan.devices, enc.rows);
-    const overflowRows = Math.max(0, rows.length - enc.rows);
-    const boxW = enc.fields * fieldW;
-    const boxH = enc.rows * ROW_HEIGHT_MM + BARS_H;
-    const width = boxW + 2 * MARGIN;
-    const height = boxH + 2 * MARGIN + (overflowRows ? overflowRows * ROW_HEIGHT_MM + 30 : 0) + 20;
-    const rowTop = (r: number) => MARGIN + (r < enc.rows ? r * ROW_HEIGHT_MM : boxH + 30 + (r - enc.rows) * ROW_HEIGHT_MM);
-    const railY = (r: number) => rowTop(r) + ROW_HEIGHT_MM / 2;
-    const slotX = (slot: number) => {
-      const f = Math.floor(slot / pf + 1e-9);
-      return MARGIN + f * fieldW + (fieldW - pf * TE_MM) / 2 + (slot - f * pf) * TE_MM;
-    };
-    return { pf, fieldW, rows, boxW, boxH, width, height, rowTop, railY, slotX };
-  }, [plan.devices, enc]);
+  const geo = useMemo(() => drawingGeometry(plan), [plan.devices, enc]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!enc || !geo) {
     return <div className="drawing-empty">Bitte zuerst einen Schrank wählen (Schritt „Schrank“).</div>;

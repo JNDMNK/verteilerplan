@@ -219,6 +219,15 @@ describe.skipIf(!DB_URL)('API-Integration', () => {
     expect(res.json()[0].salesPrice).toBe(4.55);
     res = await app.inject({ method: 'POST', url: '/api/articles', headers: leser, payload: { name: 'X', kind: 'mcb' } });
     expect(res.statusCode).toBe(403);
+    // CSV-Export: EK nur mit Recht
+    res = await app.inject({ method: 'GET', url: '/api/articles/export.csv', headers: auth });
+    expect(res.headers['content-type']).toContain('text/csv');
+    expect(res.body.split('\r\n')[0]).toContain(';EK;');
+    expect(res.body).toContain('3,5');
+    res = await app.inject({ method: 'GET', url: '/api/articles/export.csv', headers: leser });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.split('\r\n')[0]).not.toContain(';EK;');
+    expect(res.body).not.toContain('3,5');
 
     // Projekt aus Vorlage + Projektfaktor
     res = await app.inject({ method: 'POST', url: '/api/projects', headers: auth, payload: { name: 'EFH Kalkulation', plan: BUILTIN_TEMPLATES[0]!.build(), customer: { name: 'Familie Kunde' } } });

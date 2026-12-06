@@ -196,6 +196,15 @@ IP und Zeitpunkt werden gespeichert, das Projekt geht auf „Auftrag".
   Händlerartikeln je eigenem Artikel wird bei der Übernahme der günstigste genommen (Vergleich ausführlich in Etappe 6).
 * Rechte: alles unter `articles.manage`; Händlerpreise am Artikel nur mit `prices.purchase`.
 
+## 4d. Exporte (Etappe 5)
+
+* `packages/shared`: `drawing.ts` (Geometrie der Aufbauzeichnung, gemeinsam für SVG/PDF/DXF), `dxf.ts` (AutoCAD R12 ASCII,
+  mm 1:1, Ebenen, Umlaute als `\U+XXXX`), `exports.ts` (CSV: UTF-8 mit BOM, `;`, deutsche Zahlen, Schutz vor Formel-Injektion),
+  `gaeb.ts` (GAEB DA XML 3.2: X83 Texte ohne Preise, X84 nur Preise, X86 vollständig; Titel 2-stellig / Position 4-stellig).
+* PDF entsteht im Browser (`apps/web/src/exports/pdf.ts`, jsPDF + autotable + svg2pdf, per dynamischem Import geladen) –
+  auch offline. Schrift: Helvetica (WinAnsi).
+* Artikelstamm-CSV über `GET /api/articles/export.csv` (EK-Spalte nur mit `prices.purchase`).
+
 ## 5. Sicherheit
 
 * Kein Standardpasswort: Ersteinrichtung nur mit `SETUP_TOKEN` aus der `.env`, solange kein Benutzer existiert.
@@ -228,7 +237,7 @@ an `verteilerplaner-web:8080` weiter und `HTTP_PORT` muss nicht veröffentlicht 
 2. **Planung Unterverteiler** – Assistent, Aufbauzeichnung (SVG, Drag & Drop), TE-Berechnung, Schrankvorschlag, Plausibilitätsprüfung, Vorlagen, Offline-Outbox ✔
 3. **Stückliste, Faktor-Kalkulation, Arbeitszeit, Kundenansicht/Angebot, Freigabelink** ✔
 4. **DATANORM 4/5-Import**, Großhändler, Rabattgruppen, Zuordnung, EK-Übernahme ✔
-5. Export PDF/DXF/CSV + Streit-V.1-Schnittstelle (GAEB DA XML)
+5. **Export PDF/DXF/CSV + GAEB DA XML** (X83/X84/X86, z. B. für Streit V.1) ✔
 6. Großhändlervergleich + IDS-Connect/OCI
 7. Zählerschränke mit TAB-Regeln (VDE-AR-N 4100)
 8. Stromlaufplan, Label/Moser

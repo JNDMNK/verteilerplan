@@ -5,7 +5,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { ArticleGroupInputSchema, ArticleInputSchema, ARTICLE_KINDS, hasPermission, parseArticleCsv, type ArticleInput } from '@vp/shared';
+import { ArticleGroupInputSchema, ArticleInputSchema, ARTICLE_KINDS, articlesCsv, hasPermission, parseArticleCsv, type ArticleInput } from '@vp/shared';
 import { parse } from '../validate.js';
 import { HttpError, notFound } from '../errors.js';
 import { tx, type Queryable } from '../db.js';
@@ -76,6 +76,20 @@ export default async function articleRoutes(app: FastifyInstance) {
       [q, kind, groupId, req.query.inactive === 'true', limit]);
     const ek = hasPermission(req.user!, 'prices.purchase');
     return rows.map((r) => rowToArticle(r, defaultFactor, ek));
+  });
+
+  /** Artikelstamm als CSV (Format des CSV-Imports); EK-Spalte nur mit Recht prices.purchase */
+  app.get('/api/articles/export.csv', auth, async (req, reply) => {
+    const { defaultFactor } = await getCalculation(db);
+    const ek = hasPermission(req.user!, 'prices.purchase');
+    const { rows } = await db.query(`${SELECT_ARTICLES} ORDER BY a.kind, a.name`);
+    const csv = articlesCsv(rows.map((r) => rowToArticle(r, defaultFactor, ek)), ek);
+    const date = new Date().toISOString().slice(0, 10);
+    return reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', `attachment; filename="artikelstamm-${date}.csv"`)
+      .header('cache-control', 'no-store')
+      .send(csv);
   });
 
   app.get<{ Params: { id: string } }>('/api/articles/:id', auth, async (req) => {

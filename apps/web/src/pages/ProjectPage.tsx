@@ -10,6 +10,7 @@ import { DistributionDrawing } from '../components/DistributionDrawing';
 import { del, get, patch, post } from '../api';
 import { useAuth } from '../auth';
 import { fetchProject } from '../offline/cached';
+import { ExportPanel } from '../components/ExportPanel';
 import { Badge, ErrorBox, Modal, Select, TextArea, TextField } from '../components/ui';
 import { fmtDateTime } from '../format';
 import type { Project, ProjectVersion } from '../types';
@@ -155,6 +156,8 @@ export function ProjectPage() {
           : offers.data?.length ? <OfferList offers={offers.data} />
           : <p className="muted">Noch kein Angebot. In der Kalkulation Preise prüfen und „Angebot erstellen" wählen.</p>}
       </section>
+
+      <ExportPanel project={p} offline={offline} />
 
       <section className="card">
         <div className="section-head">
