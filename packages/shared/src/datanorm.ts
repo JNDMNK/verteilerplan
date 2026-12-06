@@ -49,6 +49,8 @@ export interface DnResult {
   articles: Map<string, DnArticle>;
   deleted: Set<string>;
   discounts: DnDiscount[];
+  /** Warengruppen aus S-Sätzen (z. B. Datei DATANORM.WRG): Code → Bezeichnung */
+  productGroups: Map<string, string>;
   counts: Record<string, number>;
   errors: { line: number; message: string }[];
 }
@@ -126,8 +128,9 @@ function parseHeaderDate(s: string): string | null {
 
 export function parseDatanorm(text: string, into?: DnResult): DnResult {
   const r: DnResult = into ?? {
-    version: null, date: null, supplierText: '', articles: new Map(), deleted: new Set(), discounts: [], counts: {}, errors: [],
+    version: null, date: null, supplierText: '', articles: new Map(), deleted: new Set(), discounts: [], productGroups: new Map(), counts: {}, errors: [],
   };
+  r.productGroups ??= new Map();
   const art = (nr: string): DnArticle => {
     let a = r.articles.get(nr);
     if (!a) { a = { number: nr }; r.articles.set(nr, a); }
@@ -211,6 +214,13 @@ export function parseDatanorm(text: string, into?: DnResult): DnResult {
         found++;
       }
       if (!found) err(no, 'P-Satz nicht lesbar');
+    } else if (type === 'S') {
+      // S;Kz;Hauptwarengruppe;Bezeichnung;Warengruppe;Bezeichnung
+      const main = (f[2] ?? '').trim(), mainName = (f[3] ?? '').trim();
+      const sub = (f[4] ?? '').trim(), subName = (f[5] ?? '').trim();
+      if (!main && !sub) { err(no, 'S-Satz ohne Warengruppe'); continue; }
+      if (main && mainName) r.productGroups.set(main, mainName);
+      if (sub) r.productGroups.set(sub, subName || mainName);
     } else if (type === 'R') {
       const F = DN_FIELDS.R;
       const code = (f[F.group] ?? '').trim();

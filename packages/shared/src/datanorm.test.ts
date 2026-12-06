@@ -56,3 +56,19 @@ describe('DATANORM', () => {
     expect(guessArticleFromText('Kabelbinder 200 mm').kind).toBeUndefined();
   });
 });
+
+describe('DATANORM Warengruppen (S-Sätze)', () => {
+  it('liest DATANORM.WRG mit CP850-Umlauten', () => {
+    const head = 'V 051226DATANORM 4  WARENGRUPPEN                                                        COPYRIGHT TEST                     04EUR\r\n';
+    const body = 'S;;05;Rohre und Schutzschl\x84uche;;;\r\nS;;56;Z\x84hlerplatz- und Verteilersysteme;;;\r\nS;;57;Si-Automaten;571;LS-Schalter;\r\nS;;;;;\r\n';
+    const bytes = Uint8Array.from([...head, ...body].map((c) => c.charCodeAt(0)));
+    const d = decodeDatanorm(bytes);
+    expect(d.encoding).toBe('cp850');
+    const r = parseDatanorm(d.text);
+    expect(r.version).toBe(4);
+    expect(r.productGroups.get('05')).toBe('Rohre und Schutzschläuche');
+    expect(r.productGroups.get('56')).toBe('Zählerplatz- und Verteilersysteme');
+    expect(r.productGroups.get('571')).toBe('LS-Schalter');
+    expect(r.errors).toHaveLength(1);
+  });
+});

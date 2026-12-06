@@ -367,6 +367,23 @@ describe.skipIf(!DB_URL)('API-Integration', () => {
     res = await app.inject({ method: 'GET', url: `/api/suppliers/${sid}/imports`, headers: auth });
     expect(res.json()).toHaveLength(2);
 
+    // Hintergrund-Import (für große Kataloge hinter Proxy-Zeitlimits) mit Warengruppen aus DATANORM.WRG
+    const wrg = Buffer.from('V 051226DATANORM 4  WARENGRUPPEN                                                        COPYRIGHT TEST                     04EUR\r\nS;;101;Leitungsschutzschalter;;;\r\nS;;56;Z\x84hlerplatz- und Verteilersysteme;;;\r\n', 'latin1');
+    res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/datanorm`, headers: auth, payload: { files: [{ name: 'DATANORM.WRG', data: wrg.toString('base64') }], dryRun: false, background: true } });
+    expect(res.statusCode).toBe(202);
+    const jobId = res.json().id;
+    let job = res.json();
+    for (let i = 0; i < 50 && job.status === 'running'; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      job = (await app.inject({ method: 'GET', url: `/api/datanorm-jobs/${jobId}`, headers: auth })).json();
+    }
+    expect(job).toMatchObject({ status: 'done', result: { productGroups: 2, articles: 0 } });
+    expect(job.result.warnings.join(' ')).toContain('Nur Warengruppen');
+    res = await app.inject({ method: 'GET', url: `/api/suppliers/${sid}/articles?q=100001`, headers: auth });
+    expect(res.json().items[0].productGroupName).toBe('Leitungsschutzschalter');
+    res = await app.inject({ method: 'GET', url: `/api/datanorm-jobs/${jobId}`, headers: leser });
+    expect(res.statusCode).toBe(403);
+
     // ZIP wird mit Hinweis abgelehnt
     res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/datanorm`, headers: auth, payload: { files: [{ name: 'dn.zip', data: Buffer.from('PK\x03\x04xx').toString('base64') }] } });
     expect(res.statusCode).toBe(400);

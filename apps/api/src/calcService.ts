@@ -60,9 +60,10 @@ export async function calculateProject(db: Queryable, project: { plan: unknown; 
 }
 
 export const SELECT_SUPPLIER_ARTICLES = `SELECT sa.*, d.percent AS discount_percent, a.name AS article_name, a.number AS article_number,
-       s.name AS supplier_name
+       s.name AS supplier_name, pg.name AS product_group_name
   FROM supplier_articles sa
   JOIN suppliers s ON s.id = sa.supplier_id
+  LEFT JOIN supplier_product_groups pg ON pg.supplier_id = sa.supplier_id AND pg.code = sa.product_group
   LEFT JOIN supplier_discounts d ON d.supplier_id = sa.supplier_id AND d.code = sa.discount_group
   LEFT JOIN articles a ON a.id = sa.article_id`;
 
@@ -71,7 +72,7 @@ export function rowToSupplierArticle(r: Record<string, any>): SupplierArticle & 
   return {
     id: r.id, supplierId: r.supplier_id, supplierName: r.supplier_name, number: r.number, name: r.name, unit: r.unit, ean: r.ean,
     matchcode: r.matchcode, priceKind: r.price_kind, price: r.price, priceUnit: r.price_unit, discountGroup: r.discount_group,
-    productGroup: r.product_group, priceDate: r.price_date ? toIsoDate(r.price_date) : null, discountPercent: discount,
+    productGroup: r.product_group, productGroupName: r.product_group_name ?? null, priceDate: r.price_date ? toIsoDate(r.price_date) : null, discountPercent: discount,
     netUnitPrice: netUnitPrice({ price: r.price, priceKind: r.price_kind, priceUnit: r.price_unit }, discount),
     articleId: r.article_id, articleName: r.article_name ?? null, articleNumber: r.article_number ?? null,
   };

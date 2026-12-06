@@ -7,9 +7,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ARTICLE_KIND_LABELS, guessArticleFromText,
-  type ApplyPricesResult, type Article, type DatanormImportResult, type Supplier, type SupplierArticle, type SupplierInput,
+  type ApplyPricesResult, type Article, type DatanormImportResult, type DatanormJob, type Supplier, type SupplierArticle, type SupplierInput,
 } from '@vp/shared';
-import { del, get, post, put } from '../api';
+import { del, get, isNetworkError, post, put } from '../api';
 import { ArticlePicker } from '../components/ArticlePicker';
 import { Badge, DecimalInput, ErrorBox, Field, Modal, TextArea, TextField } from '../components/ui';
 import { fmtDateTime, fmtEur, fmtIsoDate, fmtNum } from '../format';
@@ -173,8 +173,21 @@ function DatanormImport({ supplier, onDone }: { supplier: Supplier; onDone: () =
   const [opts, setOpts] = useState({ replaceAll: false, importDiscounts: supplier.articleCount === 0, autoLink: true });
   const [result, setResult] = useState<DatanormImportResult | null>(null);
   const [packing, setPacking] = useState(false);
+  const [job, setJob] = useState<DatanormJob | null>(null);
   const run = useMutation({
-    mutationFn: (dryRun: boolean) => post<DatanormImportResult>(`/api/suppliers/${supplier.id}/datanorm`, { files, dryRun, ...opts }),
+    // läuft im Hintergrund: große Kataloge dauern länger als das Zeitlimit üblicher Reverse-Proxys (NPM: 60 s → 504)
+    mutationFn: async (dryRun: boolean) => {
+      let j = await post<DatanormJob>(`/api/suppliers/${supplier.id}/datanorm`, { files, dryRun, ...opts, background: true });
+      setJob(j);
+      while (j.status === 'running') {
+        await new Promise((res) => setTimeout(res, 1500));
+        try { j = await get<DatanormJob>(`/api/datanorm-jobs/${j.id}`); setJob(j); }
+        catch (e) { if (!isNetworkError(e)) throw e; } // kurzer Aussetzer: weiter abfragen
+      }
+      if (j.status === 'error' || !j.result) throw new Error(j.error ?? 'Import fehlgeschlagen.');
+      return j.result;
+    },
+    onSettled: () => setJob(null),
     onSuccess: (r) => {
       setResult(r);
       if (!r.dryRun) {
@@ -197,7 +210,7 @@ function DatanormImport({ supplier, onDone }: { supplier: Supplier; onDone: () =
       <h2>DATANORM-Dateien einlesen</h2>
       <p className="muted small">
         DATANORM 4 oder 5 vom Großhändler (z. B. <code>DATANORM.001</code>, <code>.RAB</code>, <code>.WRG</code> – ZIP vorher entpacken).
-        Es werden Artikel (A/B-Sätze), Preisänderungen (P) und Rabattgruppen (R) gelesen. Zuerst erscheint eine <b>Vorschau</b>;
+        Es werden Artikel (A/B-Sätze), Preisänderungen (P), Rabattgruppen (R) und Warengruppen (S) gelesen. Am besten alle Dateien zusammen wählen. Zuerst erscheint eine <b>Vorschau</b>;
         gespeichert wird erst nach Bestätigung. Prüfen Sie beim ersten Import einige Preise gegen die Händlerpreisliste – vor allem die Preiseinheit (je 1/10/100 Stück).
       </p>
       <Field label="Dateien">{(fid) => <input id={fid} type="file" multiple onChange={(e) => void choose(e.target.files)} />}</Field>
@@ -206,7 +219,14 @@ function DatanormImport({ supplier, onDone }: { supplier: Supplier; onDone: () =
         <label className="check"><input type="checkbox" checked={opts.importDiscounts} onChange={(e) => setOpts({ ...opts, importDiscounts: e.target.checked })} /> Rabatte aus der Datei übernehmen (überschreibt eigene Konditionen gleicher Rabattgruppe)</label>
         <label className="check"><input type="checkbox" checked={opts.replaceAll} onChange={(e) => setOpts({ ...opts, replaceAll: e.target.checked })} /> Vollbestand: Händlerartikel, die nicht in der Datei stehen, entfernen</label>
       </div>
-      {(packing || run.isPending) && <p className="muted">{packing ? 'Dateien werden vorbereitet …' : 'Wird gelesen …'}</p>}
+      {packing && <p className="muted">Dateien werden vorbereitet …</p>}
+      {run.isPending && (
+        <div role="status">
+          <p className="muted">{job ? `${job.phase}${job.total ? ` – ${fmtNum(job.done, 0)} von ${fmtNum(job.total, 0)}` : ''} …` : 'Wird hochgeladen …'}</p>
+          {job && job.total > 0 && <progress max={job.total} value={job.done} style={{ width: '100%' }} />}
+          <p className="hint">Große Kataloge brauchen einige Minuten. Die Seite kann offen bleiben, der Import läuft auf dem Server.</p>
+        </div>
+      )}
       <ErrorBox error={run.error} />
       {r && (
         <>
@@ -221,6 +241,7 @@ function DatanormImport({ supplier, onDone }: { supplier: Supplier; onDone: () =
             {r.supplierText && <><dt>Kopfzeile</dt><dd>{r.supplierText}</dd></>}
             <dt>Sätze</dt><dd>{Object.entries(r.records).map(([k, v]) => `${k}: ${fmtNum(v, 0)}`).join(' · ')}</dd>
             <dt>Zeichensatz</dt><dd>{r.encoding}</dd>
+            {r.productGroups > 0 && <><dt>Warengruppen</dt><dd>{fmtNum(r.productGroups, 0)} Bezeichnungen</dd></>}
             {r.discounts.length > 0 && <><dt>Rabattgruppen</dt><dd>{r.discounts.length} in der Datei{!opts.importDiscounts && ' (werden nicht übernommen)'}</dd></>}
           </dl>
           {r.warnings.map((w) => <div key={w} className="alert alert-warn">{w}</div>)}
@@ -328,7 +349,7 @@ function SupplierArticles({ supplier }: { supplier: Supplier }) {
               {list.data!.items.map((a) => (
                 <tr key={a.id}>
                   <td className="nowrap">{a.number}{a.ean && <div className="small muted">{a.ean}</div>}</td>
-                  <td>{a.name}<div className="small muted">{[a.unit, a.productGroup && `WG ${a.productGroup}`, a.priceDate && `Stand ${fmtIsoDate(a.priceDate)}`].filter(Boolean).join(' · ')}</div></td>
+                  <td>{a.name}<div className="small muted">{[a.unit, a.productGroup && `WG ${a.productGroup}${a.productGroupName ? ` ${a.productGroupName}` : ""}`, a.priceDate && `Stand ${fmtIsoDate(a.priceDate)}`].filter(Boolean).join(' · ')}</div></td>
                   <td className="right nowrap">
                     {a.price == null ? '–' : fmtEur(a.price)}
                     <div className="small muted">{a.priceKind === 'net' ? 'netto' : 'Liste'}{a.priceUnit > 1 ? ` je ${a.priceUnit}` : ''}</div>

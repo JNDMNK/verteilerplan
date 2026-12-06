@@ -5,10 +5,11 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { gunzipSync } from 'node:zlib';
+import { randomUUID } from 'node:crypto';
 import {
   ApplyPricesSchema, CreateFromSupplierSchema, DatanormImportSchema, decodeDatanorm, DiscountListSchema, guessArticleFromText,
   netUnitPrice, parseDatanorm, SupplierInputSchema, SupplierLinkSchema, ArticleInputSchema,
-  type ApplyPricesResult, type DatanormImportResult, type DatanormPriceChange, type DiscountGroup, type DnResult, type Supplier,
+  type ApplyPricesResult, type DatanormImportInput, type DatanormImportResult, type DatanormJob, type DatanormPriceChange, type DiscountGroup, type DnResult, type Supplier,
 } from '@vp/shared';
 import { parse } from '../validate.js';
 import { HttpError, notFound } from '../errors.js';
@@ -23,6 +24,16 @@ const MAX_UNCOMPRESSED = 400 * 1024 * 1024;
 const BATCH = 2000;
 
 class DryRun extends Error {}
+
+/** Laufende/fertige Hintergrund-Importe (im Speicher des API-Prozesses, 2 h aufbewahrt) */
+const jobs = new Map<string, DatanormJob & { userId: string }>();
+function pruneJobs() {
+  const limit = Date.now() - 2 * 3600_000;
+  for (const [id, j] of jobs) if (j.finishedAt && Date.parse(j.finishedAt) < limit) jobs.delete(id);
+}
+const publicJob = ({ userId: _u, ...j }: DatanormJob & { userId: string }): DatanormJob => j;
+/** gibt der Ereignisschleife Luft (Statusabfragen bleiben beantwortbar) */
+const yieldLoop = () => new Promise<void>((res) => setImmediate(res));
 
 function uniqueName(err: unknown): never {
   if ((err as { code?: string }).code === '23505') throw new HttpError(409, 'Diesen Großhändler gibt es bereits.', 'SUPPLIER_EXISTS');
@@ -127,15 +138,16 @@ export default async function supplierRoutes(app: FastifyInstance) {
   });
 
   // --- DATANORM-Import ----------------------------------------------------------
-  app.post<{ Params: { id: string } }>('/api/suppliers/:id/datanorm', { ...manage, bodyLimit: 150 * 1024 * 1024 }, async (req) => {
-    const s = await supplierExists(db, req.params.id);
-    const body = parse(DatanormImportSchema, req.body);
-
+  async function runImport(s: { id: string; name: string }, body: DatanormImportInput, userId: string, ip: string,
+    progress: (phase: string, done: number, total: number) => void): Promise<DatanormImportResult> {
     // Alle Dateien in einen Datenbestand lesen (DN4 liefert oft .001, .RAB, .WRG getrennt)
     let parsed: DnResult | undefined;
     const errors: DatanormImportResult['errors'] = [];
     const encodings = new Set<string>();
-    for (const f of body.files) {
+    progress('Dateien lesen', 0, body.files.length);
+    for (const [fi, f] of body.files.entries()) {
+      await yieldLoop();
+      progress(`Datei ${f.name} lesen`, fi, body.files.length);
       const { text, encoding } = decodeDatanorm(decodeFile(f));
       encodings.add(encoding);
       const before = parsed?.errors.length ?? 0;
@@ -145,7 +157,7 @@ export default async function supplierRoutes(app: FastifyInstance) {
     const r = parsed!;
     const warnings: string[] = [];
     if (r.version === null) warnings.push('Kein DATANORM-Vorlaufsatz (V) gefunden – Version unbekannt. Bitte Vorschau sorgfältig prüfen.');
-    if (!r.articles.size && !r.discounts.length && !r.deleted.size) {
+    if (!r.articles.size && !r.discounts.length && !r.deleted.size && !r.productGroups.size) {
       throw new HttpError(400, 'In den Dateien wurden keine DATANORM-Sätze gefunden.', 'NO_RECORDS');
     }
     const priceDate = r.date ?? toIsoDate(new Date());
@@ -156,9 +168,12 @@ export default async function supplierRoutes(app: FastifyInstance) {
     const result: DatanormImportResult = {
       dryRun: body.dryRun, version: r.version, priceDate, supplierText: r.supplierText, encoding: [...encodings].join(', '),
       records: r.counts, articles: r.articles.size, created: 0, changed: 0, unchanged: 0, removed: 0,
-      priceChanges: [], discounts: r.discounts, autoLinked: 0, warnings, errors: errors.slice(0, 200), errorCount: errors.length,
+      priceChanges: [], discounts: r.discounts, productGroups: r.productGroups.size, autoLinked: 0, warnings, errors: errors.slice(0, 200), errorCount: errors.length,
     };
 
+    if (!r.articles.size && r.productGroups.size) warnings.push(`Nur Warengruppen (${r.productGroups.size}) – Artikel stehen in den übrigen DATANORM-Dateien (z. B. DATANORM.001).`);
+    await yieldLoop();
+    progress('Vergleich mit dem Bestand', 0, r.articles.size);
     await tx(db, async (c) => {
       // Bestand für Vergleich laden
       const existing = new Map<string, { price: number | null; unit: number; kind: string; name: string }>();
@@ -185,6 +200,7 @@ export default async function supplierRoutes(app: FastifyInstance) {
 
       // Upsert in Blöcken
       for (let i = 0; i < rows.length; i += BATCH) {
+        progress('Artikel speichern', i, rows.length);
         const chunk = rows.slice(i, i + BATCH);
         await c.query(
           `INSERT INTO supplier_articles AS sa (supplier_id, number, name, unit, ean, matchcode, price_kind, price, price_unit, discount_group, product_group, price_date)
@@ -218,27 +234,72 @@ export default async function supplierRoutes(app: FastifyInstance) {
         result.removed += del.rowCount ?? 0;
       }
       if (body.replaceAll && rows.length) {
-        const del = await c.query('DELETE FROM supplier_articles WHERE supplier_id = $1 AND NOT (number = ANY($2::text[]))', [s.id, rows.map((a) => a.number)]);
+        progress('Nicht mehr enthaltene Artikel entfernen', rows.length, rows.length);
+        // alle Artikel aus der Datei wurden eben mit updated_at = now() (Transaktionsbeginn) geschrieben
+        const del = await c.query('DELETE FROM supplier_articles WHERE supplier_id = $1 AND updated_at <> now()', [s.id]);
         result.removed += del.rowCount ?? 0;
       }
 
       if (body.importDiscounts && r.discounts.length) await saveDiscounts(c, s.id, r.discounts);
+      if (r.productGroups.size) {
+        const pg = [...r.productGroups];
+        await c.query(
+          `INSERT INTO supplier_product_groups(supplier_id, code, name) SELECT $1, t.code, t.name FROM unnest($2::text[], $3::text[]) AS t(code, name)
+           ON CONFLICT (supplier_id, code) DO UPDATE SET name = EXCLUDED.name`,
+          [s.id, pg.map(([k]) => k.slice(0, 30)), pg.map(([, v]) => v.slice(0, 200))]);
+      }
 
-      if (body.autoLink) result.autoLinked = await autoLink(c, s.id);
+      if (body.autoLink) { progress('Zuordnung per EAN', rows.length, rows.length); result.autoLinked = await autoLink(c, s.id); }
 
       if (body.dryRun) throw new DryRun();
       await c.query(
         `INSERT INTO imports(supplier_id, kind, file_name, price_date, stats, created_by) VALUES ($1, 'datanorm', $2, $3, $4, $5)`,
         [s.id, body.files.map((f) => f.name).join(', ').slice(0, 500), priceDate,
           JSON.stringify({ version: r.version, records: r.counts, articles: result.articles, created: result.created, changed: result.changed, removed: result.removed, autoLinked: result.autoLinked, errors: result.errorCount }),
-          req.user!.id]);
+          userId]);
     }).catch((err) => { if (!(err instanceof DryRun)) throw err; });
 
     if (!body.dryRun) {
-      await audit(db, { userId: req.user!.id, action: 'supplier.datanorm', entity: 'supplier', entityId: s.id, ip: req.ip,
+      await audit(db, { userId, action: 'supplier.datanorm', entity: 'supplier', entityId: s.id, ip,
         details: { files: body.files.map((f) => f.name), articles: result.articles, created: result.created, changed: result.changed } });
     }
     return result;
+  }
+
+  app.post<{ Params: { id: string } }>('/api/suppliers/:id/datanorm', { ...manage, bodyLimit: 150 * 1024 * 1024 }, async (req, reply) => {
+    const s = await supplierExists(db, req.params.id);
+    const body = parse(DatanormImportSchema, req.body);
+    if (!body.background) return runImport(s, body, req.user!.id, req.ip, () => undefined);
+
+    // Hintergrund: Antwort sofort, damit kein Proxy-Zeitlimit (z. B. 60 s bei Nginx Proxy Manager) greift
+    pruneJobs();
+    if ([...jobs.values()].some((j) => j.supplierId === s.id && j.status === 'running')) {
+      throw new HttpError(409, 'Für diesen Großhändler läuft bereits ein Import.', 'IMPORT_RUNNING');
+    }
+    const job: DatanormJob & { userId: string } = {
+      id: randomUUID(), supplierId: s.id, userId: req.user!.id, status: 'running', phase: 'Start', done: 0, total: 0,
+      startedAt: new Date().toISOString(), finishedAt: null, result: null, error: null,
+    };
+    jobs.set(job.id, job);
+    const progress = (phase: string, done: number, total: number) => { job.phase = phase; job.done = done; job.total = total; };
+    setImmediate(() => {
+      runImport(s, body, req.user!.id, req.ip, progress)
+        .then((r) => { job.result = r; job.status = 'done'; job.phase = 'fertig'; })
+        .catch((e: unknown) => {
+          job.status = 'error';
+          job.error = e instanceof HttpError ? e.message : 'Import fehlgeschlagen. Details im Server-Log.';
+          if (!(e instanceof HttpError)) app.log.error(e, 'DATANORM-Import fehlgeschlagen');
+        })
+        .finally(() => { job.finishedAt = new Date().toISOString(); });
+    });
+    return reply.code(202).send(publicJob(job));
+  });
+
+  app.get<{ Params: { id: string } }>('/api/datanorm-jobs/:id', manage, async (req, reply) => {
+    const job = jobs.get(req.params.id);
+    if (!job || (job.userId !== req.user!.id && req.user!.role !== 'admin')) throw notFound('Import');
+    reply.header('Cache-Control', 'no-store');
+    return publicJob(job);
   });
 
   app.get<{ Params: { id: string } }>('/api/suppliers/:id/imports', manage, async (req) => {

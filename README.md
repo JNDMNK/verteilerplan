@@ -16,7 +16,7 @@ Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und 
 >   Arbeitszeit aus Richtwerten), **Kundenansicht ohne EK**, **Angebot** mit Logo/Briefkopf (Drucken/PDF über den Browser),
 >   **Freigabelink**: Kunde sieht das Angebot ohne Login und nimmt es online an
 >
-> * Etappe 4: **Großhändler** mit **DATANORM 4/5-Import** (A/B/P/R-Sätze, CP850/Windows-1252/UTF-8, Vorschau vor dem
+> * Etappe 4: **Großhändler** mit **DATANORM 4/5-Import** (A/B/P/R/S-Sätze, große Kataloge im Hintergrund mit Fortschritt, CP850/Windows-1252/UTF-8, Vorschau vor dem
 >   Speichern, Warnung bei Preissprüngen), eigene **Rabattgruppen**, Zuordnung zum Artikelstamm (automatisch per EAN,
 >   manuell oder „als Artikel anlegen" mit erkanntem Typ), **Netto-EK mit Preisstand übernehmen**, Importprotokoll
 >
@@ -273,7 +273,7 @@ Händler-Zugang testen und Abweichungen melden.
 ```bash
 cd /mnt/user/appdata/verteilerplaner/app
 git pull
-# optional die Version in .env hochsetzen (VP_VERSION=0.6.0), damit alte Images erhalten bleiben
+# optional die Version in .env hochsetzen (VP_VERSION=0.6.1), damit alte Images erhalten bleiben
 docker compose up -d --build
 ```
 

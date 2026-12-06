@@ -40,6 +40,8 @@ export const DatanormImportSchema = z.object({
   importDiscounts: z.boolean().default(false),
   /** neue Artikel per EAN mit dem eigenen Artikelstamm verknüpfen */
   autoLink: z.boolean().default(true),
+  /** im Hintergrund ausführen: Antwort sofort mit Job-ID, Fortschritt über GET /api/datanorm-jobs/:id */
+  background: z.boolean().default(false),
 });
 export type DatanormImportInput = z.infer<typeof DatanormImportSchema>;
 
@@ -59,10 +61,26 @@ export interface DatanormImportResult {
   removed: number;
   priceChanges: DatanormPriceChange[];
   discounts: DiscountGroup[];
+  /** Warengruppen aus S-Sätzen */
+  productGroups: number;
   autoLinked: number;
   warnings: string[];
   errors: { file: string; line: number; message: string }[];
   errorCount: number;
+}
+
+/** Hintergrund-Import (große Kataloge laufen länger als übliche Proxy-Zeitlimits) */
+export interface DatanormJob {
+  id: string;
+  supplierId: string;
+  status: 'running' | 'done' | 'error';
+  phase: string;
+  done: number;
+  total: number;
+  startedAt: string;
+  finishedAt: string | null;
+  result: DatanormImportResult | null;
+  error: string | null;
 }
 
 export interface SupplierArticle {
@@ -78,6 +96,8 @@ export interface SupplierArticle {
   priceUnit: number;
   discountGroup: string;
   productGroup: string;
+  /** Bezeichnung der Warengruppe (aus DATANORM.WRG), falls bekannt */
+  productGroupName?: string | null;
   priceDate: string | null;
   /** Rabatt der Rabattgruppe (null = keine Kondition hinterlegt) */
   discountPercent: number | null;

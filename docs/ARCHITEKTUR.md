@@ -196,6 +196,11 @@ IP und Zeitpunkt werden gespeichert, das Projekt geht auf „Auftrag".
   Händlerartikeln je eigenem Artikel wird bei der Übernahme der günstigste genommen (Vergleich je Projekt: Abschnitt 4e).
 * Rechte: alles unter `articles.manage`; Händlerpreise am Artikel nur mit `prices.purchase`.
 
+* Große Kataloge: Der Import läuft mit `background: true` als Job im API-Prozess (`POST …/datanorm` → 202 mit Job-ID,
+  Fortschritt über `GET /api/datanorm-jobs/:id`). So greift kein Proxy-Zeitlimit (Nginx Proxy Manager: 60 s → 504).
+  Vollbestand löscht über `updated_at <> now()` statt über eine Liste aller Artikelnummern.
+* Warengruppen-Bezeichnungen aus S-Sätzen (`DATANORM.WRG`) in `supplier_product_groups`.
+
 ## 4d. Exporte (Etappe 5)
 
 * `packages/shared`: `drawing.ts` (Geometrie der Aufbauzeichnung, gemeinsam für SVG/PDF/DXF), `dxf.ts` (AutoCAD R12 ASCII,
