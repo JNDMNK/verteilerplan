@@ -8,12 +8,17 @@
  * - danach FI/LS-Kombis, dann Sonstiges (Schütze, Klingeltrafo, Zeitschaltuhr)
  *
  * Positionen werden in TE ab dem linken Rand der Reihe gespeichert (`placement.slot`).
+ *
+ * Feste Regel: Die Geräte hinter einem FI sitzen in der Zeichnung immer direkt nach diesem FI
+ * (`enforceRcdGroups`). Das gilt nach jeder Änderung, auch nach Drag & Drop.
  */
 import type { Device, Enclosure, PlanDocument } from './plan.js';
 import { ENCLOSURE_SERIES, makeEnclosure, TE_PER_FIELD } from './catalog.js';
 
 const INFEED_KINDS = new Set(['main_switch', 'sls', 'spd']);
 const OTHER_KINDS = new Set(['contactor', 'bell_transformer', 'timer', 'terminal', 'other']);
+/** Geräte, die per Drag & Drop einem anderen FI zugeordnet werden */
+const REASSIGNABLE = new Set(['mcb', 'afdd']);
 
 /** ID-Erzeugung, funktioniert auch in unsicheren Kontexten (http im LAN) */
 export function newId(): string {
@@ -127,7 +132,66 @@ export function autoLayout(devices: Device[], enclosure: Enclosure): LayoutResul
   return finish(out, enclosure);
 }
 
+/** Direkt einem FI nachgeschaltet (nur Gerät mit vorhandenem FI als upstream) */
+function rcdParent(d: Device, rcdIds: Set<string>): string | undefined {
+  return d.kind !== 'rcd' && d.upstreamId && rcdIds.has(d.upstreamId) ? d.upstreamId : undefined;
+}
+
+/** Stehen alle Geräte jedes FI lückenlos direkt hinter ihm? (Reihenfolge Reihe für Reihe) */
+export function rcdGroupsIntact(devices: Device[], rowCount: number): boolean {
+  const rcdIds = new Set(devices.filter((d) => d.kind === 'rcd' && d.placement).map((d) => d.id));
+  const flat = rowsOf(devices.filter((d) => d.placement), rowCount).flat();
+  let current: string | undefined;
+  for (const d of flat) {
+    const parent = rcdParent(d, rcdIds);
+    if (d.kind === 'rcd') current = d.id;
+    else if (parent !== current) {
+      if (parent) return false;
+      current = undefined;
+    }
+  }
+  return true;
+}
+
+/**
+ * Sortiert so, dass jedem FI seine Geräte direkt folgen (in ihrer bisherigen Reihenfolge).
+ * Alle anderen Geräte behalten ihre Reihenfolge und – soweit Platz ist – ihre Reihe;
+ * was nicht mehr passt, rutscht in die nächste Reihe.
+ */
+export function enforceRcdGroups(devices: Device[], enclosure: Enclosure): Device[] {
+  if (rcdGroupsIntact(devices, enclosure.rows)) return devices;
+  const rcdIds = new Set(devices.filter((d) => d.kind === 'rcd' && d.placement).map((d) => d.id));
+  const placedDevs = devices.filter((d) => d.placement);
+  const flat = rowsOf(placedDevs, enclosure.rows).flat();
+  const kids = new Map<string, Device[]>();
+  for (const d of flat) {
+    const p = rcdParent(d, rcdIds);
+    if (p) kids.set(p, [...(kids.get(p) ?? []), d]);
+  }
+  const seq: { d: Device; lead: boolean }[] = [];
+  for (const d of flat) {
+    if (rcdParent(d, rcdIds)) continue;
+    seq.push({ d, lead: true });
+    if (d.kind === 'rcd') for (const k of kids.get(d.id) ?? []) seq.push({ d: k, lead: false });
+  }
+  const pf = fieldTe(enclosure);
+  const cap = enclosure.tePerRow;
+  const pos = new Map<string, { row: number; slot: number }>();
+  let row = 0;
+  let used = 0;
+  for (const { d, lead } of seq) {
+    const want = d.placement!.row;
+    if (lead && want > row) { row = want; used = 0; }
+    let sl = slotFor(used, d.teWidth, pf);
+    if (sl + d.teWidth > cap + 1e-9 && used > 0) { row++; sl = 0; }
+    pos.set(d.id, { row, slot: sl });
+    used = sl + d.teWidth;
+  }
+  return devices.map((d) => (pos.has(d.id) ? { ...d, placement: pos.get(d.id) } : d));
+}
+
 function finish(devices: Device[], enclosure: Enclosure): LayoutResult {
+  devices = enforceRcdGroups(devices, enclosure);
   const overflowIds = devices
     .filter((d) => d.placement && (d.placement.row >= enclosure.rows || d.placement.slot + d.teWidth > enclosure.tePerRow + 1e-9))
     .map((d) => d.id);
@@ -211,7 +275,19 @@ function insertAt(devices: Device[], dev: Device, row: number, index: number, ro
 export function moveDevice(devices: Device[], id: string, row: number, index: number, enclosure: Enclosure): LayoutResult {
   const dev = devices.find((d) => d.id === id);
   if (!dev) return finish(devices, enclosure);
-  const moved = insertAt(devices, dev, row, index, enclosure.rows, fieldTe(enclosure));
+  let moved = insertAt(devices, dev, row, index, enclosure.rows, fieldTe(enclosure));
+  // LS/AFDD in eine fremde FI-Gruppe gezogen → gehört ab jetzt zu diesem FI
+  if (REASSIGNABLE.has(dev.kind)) {
+    const rcdIds = new Set(devices.filter((d) => d.kind === 'rcd').map((d) => d.id));
+    const flat = rowsOf(moved, enclosure.rows).flat();
+    const i = flat.findIndex((d) => d.id === id);
+    const prev = i > 0 ? flat[i - 1] : undefined;
+    // hinter einem FI oder einem seiner Geräte abgelegt → gehört zu diesem FI; sonst rutscht es zurück zu seinem FI
+    const target = prev ? (prev.kind === 'rcd' ? prev.id : rcdParent(prev, rcdIds)) : undefined;
+    if (target && target !== rcdParent(dev, rcdIds)) {
+      moved = moved.map((d) => (d.id === id ? { ...d, upstreamId: target } : d));
+    }
+  }
   const byId = new Map(moved.map((d) => [d.id, d]));
   return finish(devices.map((d) => byId.get(d.id)!), enclosure);
 }
