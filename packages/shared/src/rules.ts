@@ -5,6 +5,7 @@
 import type { Device, PlanDocument } from './plan.js';
 import { autoLayout, requiredTeWithReserve, suggestEnclosure, usedTe } from './layout.js';
 import { enclosureCapacityTe, enclosureLabel } from './catalog.js';
+import { checkMeterCabinet } from './meter.js';
 
 export type HintLevel = 'error' | 'warn' | 'info';
 
@@ -28,9 +29,16 @@ export function checkPlan(plan: PlanDocument): Hint[] {
   const byId = new Map(devs.map((d) => [d.id, d]));
   const childrenOf = (id: string) => devs.filter((d) => d.upstreamId === id);
 
+  // --- Zählerschrank (VDE-AR-N 4100) ----------------------------------------
+  const zs = plan.distributionType === 'zs';
+  if (zs) {
+    if (!plan.meterCabinet) hints.push({ level: 'error', code: 'TAB_MISSING', message: 'Zählerschrank noch nicht festgelegt (Schritt „Zählerschrank").' });
+    else for (const m of checkMeterCabinet(plan.meterCabinet, { distributionDevices: devs.length })) hints.push({ level: m.level, code: m.code, message: m.message });
+  }
+
   // --- Schrank und Platz -----------------------------------------------------
   if (!plan.enclosure) {
-    hints.push({ level: 'warn', code: 'NO_ENCLOSURE', message: 'Noch kein Schrank gewählt.' });
+    if (!zs) hints.push({ level: 'warn', code: 'NO_ENCLOSURE', message: 'Noch kein Schrank gewählt.' });
   } else {
     const cap = enclosureCapacityTe(plan.enclosure);
     const used = usedTe(devs);
@@ -39,21 +47,22 @@ export function checkPlan(plan: PlanDocument): Hint[] {
       d.placement.slot + d.teWidth > plan.enclosure!.tePerRow + 1e-9));
     const fitsAuto = autoLayout(devs, plan.enclosure).overflowIds.length === 0;
     if (used > cap || overflow.length || !fitsAuto) {
-      const s = suggestEnclosure(plan, plan.enclosure);
+      const s = zs ? null : suggestEnclosure(plan, plan.enclosure);
       hints.push({
         level: 'error', code: 'SPACE',
-        message: overflow.length || used > cap
+        message: (overflow.length || used > cap
           ? `Platz reicht nicht: ${used} TE belegt, ${cap} TE vorhanden.${s ? ` Vorschlag: ${enclosureLabel(s.enclosure)}.` : ''}`
-          : `Platz reicht nur bei Aufteilung von Gerätegruppen auf mehrere Reihen.${s ? ` Vorschlag: ${enclosureLabel(s.enclosure)}.` : ''}`,
+          : `Platz reicht nur bei Aufteilung von Gerätegruppen auf mehrere Reihen.${s ? ` Vorschlag: ${enclosureLabel(s.enclosure)}.` : ''}`)
+          + (zs ? ' Weiteres Verteilerfeld oder Bauhöhe 1350 mm wählen.' : ''),
         deviceIds: overflow.map((d) => d.id),
         action: s ? { type: 'suggest_enclosure', label: 'Größeren Schrank übernehmen' } : undefined,
       });
     } else if (need > cap) {
-      const s = suggestEnclosure(plan, plan.enclosure);
+      const s = zs ? null : suggestEnclosure(plan, plan.enclosure);
       const freePct = cap > 0 ? Math.round(((cap - used) / cap) * 100) : 0;
       hints.push({
         level: 'warn', code: 'RESERVE',
-        message: `Reserve unterschritten: frei ${cap - used} TE (${freePct} %), gewünscht ${plan.reservePercent} %.${s ? ` Vorschlag: ${enclosureLabel(s.enclosure)}.` : ''}`,
+        message: `Reserve unterschritten: frei ${cap - used} TE (${freePct} %), gewünscht ${plan.reservePercent} %.${s ? ` Vorschlag: ${enclosureLabel(s.enclosure)}.` : ''}${zs ? ' Weiteres Verteilerfeld vorsehen.' : ''}`,
         action: s ? { type: 'suggest_enclosure', label: 'Größeren Schrank übernehmen' } : undefined,
       });
     }
@@ -65,11 +74,11 @@ export function checkPlan(plan: PlanDocument): Hint[] {
   // --- Einspeisung -----------------------------------------------------------
   const mains = devs.filter((d) => d.kind === 'main_switch' || d.kind === 'sls');
   const main = mains[0];
-  if (!main) {
+  if (!main && !zs) {
     hints.push({ level: 'info', code: 'NO_MAIN', message: 'Kein Hauptschalter/SLS im Verteiler. Bitte prüfen, ob die Trennung vorgelagert erfolgt.' });
   }
   const spds = devs.filter((d) => d.kind === 'spd');
-  if (!spds.length) {
+  if (!spds.length && !(zs && plan.meterCabinet?.spdType1)) {
     hints.push({ level: 'warn', code: 'NO_SPD', message: 'Kein Überspannungsschutz geplant. Nach DIN VDE 0100-443/-534 ist er in Wohngebäuden in der Regel gefordert. Im Unterverteiler ist Typ 2 üblich, wenn kein Typ 1 im Hauptverteiler vorhanden ist und der Leitungsweg dorthin länger als 10 m ist.' });
   }
   for (const s of spds) {

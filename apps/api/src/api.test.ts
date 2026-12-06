@@ -498,6 +498,27 @@ describe.skipIf(!DB_URL)('API-Integration', () => {
     expect(res.json().lines[0].supplierArticleId).toBeTruthy();
   });
 
+  it('Zählerschrank: neues ZS-Projekt mit Feldern, TAB-Daten gespeichert, Kalkulation mit Zählerplätzen', async () => {
+    const auth = { ...H, cookie: adminCookie };
+    let res = await app.inject({ method: 'POST', url: '/api/projects', headers: auth, payload: { name: 'MFH Zähler', distributionType: 'zs' } });
+    expect(res.statusCode).toBe(201);
+    const p = (await app.inject({ method: 'GET', url: `/api/projects/${res.json().id}`, headers: auth })).json();
+    expect(p.plan.meterCabinet.fields.map((f: any) => f.kind)).toEqual(['meter', 'apz', 'distribution', 'distribution']);
+    expect(p.plan.enclosure).toMatchObject({ fields: 2, rows: 5 });
+    const mc = { ...p.plan.meterCabinet, heightMm: 1350, fields: [...p.plan.meterCabinet.fields, { id: 'r1', kind: 'reserve' }] };
+    res = await app.inject({ method: 'PUT', url: `/api/projects/${p.id}/plan`, headers: auth, payload: { baseRevision: p.revision, plan: { ...p.plan, meterCabinet: mc } } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().plan.meterCabinet).toMatchObject({ heightMm: 1350, edition: '2026' });
+    expect(res.json().plan.meterCabinet.fields[4]).toMatchObject({ kind: 'reserve', slsA: 63, meterType: 'ehz' });
+    // ungültige Bauhöhe wird abgelehnt
+    res = await app.inject({ method: 'PUT', url: `/api/projects/${p.id}/plan`, headers: auth, payload: { baseRevision: res.json().revision, plan: { ...p.plan, meterCabinet: { ...mc, heightMm: 1200 } } } });
+    expect(res.statusCode).toBe(400);
+    res = await app.inject({ method: 'GET', url: `/api/projects/${p.id}/calculation`, headers: auth });
+    const keys = res.json().calculation.positions.map((x: any) => x.key);
+    expect(keys).toEqual(expect.arrayContaining(['zs:zs_cabinet', 'zs:zs_meter_ehz', 'zs:zs_reserve', 'zs:zs_apz', 'zs:zs_distribution']));
+    expect(keys.some((k: string) => k.startsWith('dev:sls'))).toBe(true);
+  });
+
   it('Logout beendet die Session', async () => {
     const res = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { ...H, cookie: adminCookie } });
     expect(res.statusCode).toBe(200);

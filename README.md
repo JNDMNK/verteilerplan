@@ -4,7 +4,7 @@ Selbst gehostete Web-App (PWA) für Elektromeister und Elektrofachbetriebe: Elek
 Auswahlmasken planen. Die App erzeugt daraus Aufbauzeichnung, Stückliste mit EK/VK und Angebot.
 Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und ist offline nutzbar.
 
-> **Stand: Etappe 6.** Installation auf Unraid: [ein Container über den Docker-Tab](#installation-auf-unraid-einfach-empfohlen).
+> **Stand: Etappe 7.** Installation auf Unraid: [ein Container über den Docker-Tab](#installation-auf-unraid-einfach-empfohlen).
 > * Etappe 1: Login mit 2FA, Benutzer und Rollen, Firmen- und Kalkulationseinstellungen, Projekte (anlegen, duplizieren,
 >   archivieren, Versionen), PWA, Docker-Stack mit täglichem Backup
 > * Etappe 2: **Planungsassistent für Unterverteiler** (Schrank, Hauptschalter/SLS, ÜSS, FI/LS/AFDD/FI-LS, Sonstiges,
@@ -28,7 +28,11 @@ Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und 
 >   Bestmix, Bestellliste als CSV) und **Shop-Anbindung per IDS-Connect 2.x und OCI**: Stückliste als Warenkorb an den Shop
 >   senden, Warenkorb mit Netto-Preisen zurückholen, Preise aktualisieren und Positionen in die Kalkulation übernehmen
 >
-> Zählerschränke mit TAB-Regeln folgen in Etappe 7. Fahrplan: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#7-etappen).
+> * Etappe 7: **Zählerschränke nach VDE-AR-N 4100** (2019-04/2026-04): Zählerplätze eHZ/Dreipunkt mit NAR/AAR/RfZ,
+>   APZ- bzw. Steuergerätefeld, Verteilerfelder, Reserve, Bauhöhe 1050/1350 mm, Vorlagen, Frontansicht, TAB-Prüfungen
+>   (Zählerhöhe, Direktmessung 63 A, SLS/Selektivität, § 14a, Allgemeinstrom, ÜSS Typ 1 …), Kalkulation und PDF
+>
+> Stromlaufplan und Beschriftung (Label/Moser) folgen in Etappe 8. Fahrplan: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#7-etappen).
 
 ---
 
@@ -273,7 +277,7 @@ Händler-Zugang testen und Abweichungen melden.
 ```bash
 cd /mnt/user/appdata/verteilerplaner/app
 git pull
-# optional die Version in .env hochsetzen (VP_VERSION=0.6.2), damit alte Images erhalten bleiben
+# optional die Version in .env hochsetzen (VP_VERSION=0.7.0), damit alte Images erhalten bleiben
 docker compose up -d --build
 ```
 

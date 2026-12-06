@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { checkPlan, DISTRIBUTION_TYPE_LABELS, enclosureLabel, PROJECT_STATUS, PROJECT_STATUS_LABELS, usedTe, type Customer } from '@vp/shared';
 import { DistributionDrawing } from '../components/DistributionDrawing';
+import { MeterCabinetDrawing } from '../components/MeterCabinetDrawing';
 import { del, get, patch, post } from '../api';
 import { useAuth } from '../auth';
 import { fetchProject } from '../offline/cached';
@@ -139,6 +140,7 @@ export function ProjectPage() {
               {' '}{checkPlan(p.plan).filter((h) => h.level !== 'info').length} Warnungen
             </p>
             <Link to={`/projekte/${p.id}/planung`} className="drawing-preview" aria-label="Zur Planung">
+              {p.plan.distributionType === 'zs' && p.plan.meterCabinet && <MeterCabinetDrawing plan={p.plan} mc={p.plan.meterCabinet} />}
               <DistributionDrawing plan={p.plan} readOnly />
             </Link>
           </>

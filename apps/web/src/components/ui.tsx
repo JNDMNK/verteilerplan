@@ -101,3 +101,31 @@ export function DecimalInput({ value, onValue, ...props }: {
 export function DecimalField({ label, hint, ...props }: { label: string; hint?: ReactNode } & Parameters<typeof DecimalInput>[0]) {
   return <Field label={label} hint={hint}>{(id) => <DecimalInput id={id} {...props} />}</Field>;
 }
+
+export function Segmented<T extends string | number>({ value, options, onChange, label }: {
+  value: T | undefined; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string;
+}) {
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <div className="segmented" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button type="button" key={String(o.value)} role="radio" aria-checked={o.value === value}
+            className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function NumSelect({ value, values, onChange, suffix = ' A', ariaLabel }: {
+  value: number | undefined; values: number[]; onChange: (v: number) => void; suffix?: string; ariaLabel: string;
+}) {
+  const list = value !== undefined && !values.includes(value) ? [...values, value].sort((a, b) => a - b) : values;
+  return (
+    <select value={value ?? ''} onChange={(e) => onChange(Number(e.target.value))} aria-label={ariaLabel} className="compact">
+      {list.map((v) => <option key={v} value={v}>{v}{suffix}</option>)}
+    </select>
+  );
+}
+

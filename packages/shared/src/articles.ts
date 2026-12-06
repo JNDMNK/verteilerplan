@@ -32,7 +32,10 @@ export const ARTICLE_KIND_LABELS: Record<ArticleKind, string> = {
 };
 
 /** Automatisch ergänztes Zubehör. Ein Artikel mit passendem `accessoryKey` liefert Preis und Bezeichnung. */
-export const ACCESSORY_KEYS = ['busbar_3p', 'blank_strip', 'terminal_n', 'terminal_pe', 'feed_terminals'] as const;
+export const ACCESSORY_KEYS = [
+  'busbar_3p', 'blank_strip', 'terminal_n', 'terminal_pe', 'feed_terminals',
+  'zs_cabinet', 'zs_meter_ehz', 'zs_meter_3pt', 'zs_reserve', 'zs_apz', 'zs_distribution',
+] as const;
 export type AccessoryKey = (typeof ACCESSORY_KEYS)[number];
 export const ACCESSORY_LABELS: Record<AccessoryKey, string> = {
   busbar_3p: 'Phasenschiene 3-polig, 12 TE',
@@ -40,6 +43,12 @@ export const ACCESSORY_LABELS: Record<AccessoryKey, string> = {
   terminal_n: 'N-Klemme (Reihenklemme)',
   terminal_pe: 'PE-Klemme (Reihenklemme)',
   feed_terminals: 'Einspeiseklemmen-Satz L1–L3, N, PE',
+  zs_cabinet: 'Zählerschrank-Gehäuse (Felder/Reihen am Artikel)',
+  zs_meter_ehz: 'Zählerplatz eHZ komplett',
+  zs_meter_3pt: 'Zählerplatz Dreipunkt komplett',
+  zs_reserve: 'Reserve-Zählerplatz',
+  zs_apz: 'APZ- / Steuergerätefeld',
+  zs_distribution: 'Verteilerfeld für Zählerschrank',
 };
 
 const num = (min: number, max: number) => z.number().min(min).max(max);
@@ -172,11 +181,19 @@ export function findArticleForEnclosure<A extends Matchable>(e: Enclosure, artic
   return best;
 }
 
-export function findAccessoryArticle<A extends Matchable>(key: AccessoryKey, articles: A[]): A | undefined {
+export function findAccessoryArticle<A extends Matchable>(key: AccessoryKey, articles: A[], want?: { fields?: number; rows?: number; mounting?: string }): A | undefined {
   let best: A | undefined;
+  let bestScore = -1;
   for (const a of articles) {
     if (!a.active || a.attributes.accessoryKey !== key) continue;
-    if (!best || better(a, best)) best = a;
+    let score = 0;
+    if (want) {
+      const at = a.attributes;
+      if (want.fields !== undefined && at.fields !== undefined) { if (at.fields !== want.fields) continue; score += 2; }
+      if (want.rows !== undefined && at.rows !== undefined) { if (at.rows !== want.rows) continue; score += 2; }
+      if (want.mounting && at.mounting) { if (at.mounting !== want.mounting) continue; score += 1; }
+    }
+    if (score > bestScore || (score === bestScore && best && better(a, best))) { best = a; bestScore = score; }
   }
   return best;
 }

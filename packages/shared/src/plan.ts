@@ -9,6 +9,7 @@
  * `migratePlan()` ergänzen, damit gespeicherte Projekte weiter laden.
  */
 import { z } from 'zod';
+import { defaultMeterCabinet, MeterCabinetSchema, meterDistributionEnclosure } from './meter.js';
 
 /** 1 Teilungseinheit (TE) = 17,5 mm (DIN 43880) */
 export const TE_MM = 17.5;
@@ -96,13 +97,13 @@ export const PlanDocumentSchema = z.object({
     factor: z.number().min(0.1).max(20).optional(),
     perGroup: z.record(z.string(), z.number().min(0.1).max(20)).optional(),
   }).optional(),
-  /** Zählerschrank-Daten (Etappe 7), bis dahin frei */
-  meterCabinet: z.record(z.string(), z.unknown()).optional(),
+  /** Zählerschrank nach VDE-AR-N 4100 (nur bei distributionType 'zs') */
+  meterCabinet: MeterCabinetSchema.optional(),
 });
 export type PlanDocument = z.infer<typeof PlanDocumentSchema>;
 
 export function emptyPlan(distributionType: 'uv' | 'zs' = 'uv'): PlanDocument {
-  return {
+  const base: PlanDocument = {
     schemaVersion: PLAN_SCHEMA_VERSION,
     distributionType,
     network: { system: 'TN-S' },
@@ -110,6 +111,11 @@ export function emptyPlan(distributionType: 'uv' | 'zs' = 'uv'): PlanDocument {
     reservePercent: 20,
     devices: [],
   };
+  if (distributionType === 'zs') {
+    const mc = defaultMeterCabinet();
+    return { ...base, meterCabinet: mc, enclosure: meterDistributionEnclosure(mc) };
+  }
+  return base;
 }
 
 /** Hebt ältere Plandokumente auf die aktuelle Schemaversion. */

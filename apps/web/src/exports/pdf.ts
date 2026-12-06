@@ -11,10 +11,12 @@ import 'svg2pdf.js';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  circuitListRows, CIRCUIT_LIST_COLUMNS, enclosureLabel, type CalculationResult, type CompanySettings, type Customer,
+  checkMeterCabinet, circuitListRows, CIRCUIT_LIST_COLUMNS, enclosureLabel, fieldTitle, METER_TYPE_LABELS, METER_USAGE_LABELS,
+  TAB_EDITION_LABELS, type CalculationResult, type CompanySettings, type Customer,
   type OfferSnapshot, type PlanDocument,
 } from '@vp/shared';
 import { DistributionDrawing } from '../components/DistributionDrawing';
+import { MeterCabinetDrawing } from '../components/MeterCabinetDrawing';
 import { fmtHours, fmtIsoDate, fmtMoney, fmtNum } from '../format';
 
 const PRIMARY: [number, number, number] = [31, 58, 95];
@@ -47,9 +49,11 @@ async function imageForPdf(dataUrl: string): Promise<{ data: string; w: number; 
 }
 
 /** Aufbauzeichnung als SVG-Element (versteckt im DOM, svg2pdf braucht berechnete Stile) */
-function drawingSvg(plan: PlanDocument): { el: SVGSVGElement; cleanup: () => void } | null {
-  if (!plan.enclosure) return null;
-  const html = renderToStaticMarkup(createElement(DistributionDrawing, { plan, readOnly: true }));
+function drawingSvg(plan: PlanDocument, meter = false): { el: SVGSVGElement; cleanup: () => void } | null {
+  if (meter ? !plan.meterCabinet : !plan.enclosure) return null;
+  const html = renderToStaticMarkup(meter
+    ? createElement(MeterCabinetDrawing, { plan, mc: plan.meterCabinet! })
+    : createElement(DistributionDrawing, { plan, readOnly: true }));
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;left:-10000px;top:0;width:1000px;';
   host.innerHTML = html;
@@ -59,14 +63,14 @@ function drawingSvg(plan: PlanDocument): { el: SVGSVGElement; cleanup: () => voi
   return { el, cleanup: () => host.remove() };
 }
 
-async function placeDrawing(doc: jsPDF, plan: PlanDocument, x: number, y: number, maxW: number, maxH: number) {
-  const svg = drawingSvg(plan);
+async function placeDrawing(doc: jsPDF, plan: PlanDocument, x: number, y: number, maxW: number, maxH: number, meter = false) {
+  const svg = drawingSvg(plan, meter);
   if (!svg) return;
   try {
     const vb = svg.el.viewBox.baseVal;
     const scale = Math.min(maxW / vb.width, maxH / vb.height);
     const w = vb.width * scale, h = vb.height * scale;
-    await doc.svg(svg.el, { x: x + (maxW - w) / 2, y, width: w, height: h });
+    await doc.svg(svg.el, { x: meter ? x : x + (maxW - w) / 2, y, width: w, height: h });
     doc.setFont('helvetica', 'normal');
   } finally {
     svg.cleanup();
@@ -240,8 +244,40 @@ export async function documentationPdf(inp: DocumentationInput): Promise<Blob> {
   };
   const enc = inp.plan.enclosure;
 
+  // 0. Zählerschrank (VDE-AR-N 4100)
+  const mc = inp.plan.distributionType === 'zs' ? inp.plan.meterCabinet : undefined;
+  if (mc) {
+    head('Zählerschrank');
+    doc.setFontSize(9);
+    doc.text(t(`${mc.fields.length} Felder · Bauhöhe ${mc.heightMm} mm · Unterkante ${mc.bottomMm} mm · HA-Sicherung ${mc.mainFuseA} A · ${TAB_EDITION_LABELS[mc.edition]}`), L, 26.5);
+    await placeDrawing(doc, inp.plan, L, 30, 140, H - 30 - 24, true);
+    autoTable(doc, {
+      startY: 30,
+      head: [['Feld', 'Art', 'Zähler', 'SLS', 'Hinweis']],
+      body: mc.fields.map((f, i) => [
+        String(i + 1), t(fieldTitle(f, mc.edition)),
+        f.kind === 'meter' || f.kind === 'reserve' ? t(METER_TYPE_LABELS[f.meterType]) : '',
+        f.kind === 'meter' || f.kind === 'reserve' ? `${f.slsA} A` : '',
+        t(f.kind === 'meter' ? [METER_USAGE_LABELS[f.usage], f.controllable && '§ 14a', f.bidirectional && 'Zweirichtung'].filter(Boolean).join(', ') : f.kind === 'reserve' ? 'Reserve' : ''),
+      ]),
+      margin: { left: 165, right: R, bottom: 24, top: 26 },
+      theme: 'grid',
+      styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.2, lineColor: [213, 219, 225] },
+      headStyles: { fillColor: PRIMARY, textColor: 255 },
+    });
+    const notes = checkMeterCabinet(mc, { distributionDevices: inp.plan.devices.length }).filter((h) => h.level !== 'info' || h.code === 'TAB_NB');
+    let y = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 60) + 6;
+    doc.setFontSize(8);
+    for (const n of notes) {
+      const lines = doc.splitTextToSize(t(`${n.level === 'error' ? 'Fehler' : n.level === 'warn' ? 'Warnung' : 'Hinweis'}: ${n.message}`), W - 165 - R);
+      if (y + lines.length * 3.6 > H - 24) break;
+      doc.text(lines, 165, y); y += lines.length * 3.6 + 1.2;
+    }
+    doc.addPage('a4', 'landscape');
+  }
+
   // 1. Aufbauplan
-  head('Aufbauplan Verteiler');
+  head(mc ? 'Aufbauplan Verteilerteil' : 'Aufbauplan Verteiler');
   if (enc) {
     doc.setFontSize(9);
     doc.text(t(`${enclosureLabel(enc)} · Netzform ${inp.plan.network.system} · ${inp.plan.devices.length} Geräte`), L, 26.5);

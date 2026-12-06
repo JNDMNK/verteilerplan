@@ -1,6 +1,6 @@
 # Verteilerplaner – Architektur, Datenmodell, Docker-Struktur
 
-Stand: Etappe 6. Dieses Dokument beschreibt das Zielbild für alle Etappen; was schon umgesetzt
+Stand: Etappe 7. Dieses Dokument beschreibt das Zielbild für alle Etappen; was schon umgesetzt
 ist, steht jeweils in der Spalte „Etappe".
 
 ## 1. Überblick
@@ -89,7 +89,7 @@ Revisionsnummer ist, funktioniert die Offline-Synchronisation einfach und sicher
 | `article_mappings` | Manuelle Zuordnung Händlerartikel ↔ eigener Artikel | 4 |
 | `imports` | Protokoll der DATANORM-/BMEcat-Importe | 4 |
 | `offers` | Angebot: Nummer, Projektversion, Gültigkeit, eingefrorene Kalkulation (jsonb), Freigabelink (Token-Hash + Ablauf) | 3 |
-| `tab_rulesets` | TAB-Regelsätze je Netzbetreiber (jsonb, versioniert) | 7 |
+| `tab_rulesets` | (geplant, noch nicht umgesetzt) TAB-Regelsätze je Netzbetreiber. Bisher stecken die Regeln im Code (`meter.ts`) | – |
 
 ### 3.2 Plandokument (vereinfacht)
 
@@ -102,7 +102,7 @@ PlanDocument {
                fields, rows, tePerRow, ipRating } | null
   reservePercent: number
   devices: Device[]
-  meterPlaces?: MeterPlace[]          // Etappe 7
+  meterCabinet?: MeterCabinet         // Etappe 7, nur bei 'zs'
   priceOverrides?: { factor?, perGroup? }
 }
 
@@ -225,6 +225,23 @@ IP und Zeitpunkt werden gespeichert, das Projekt geht auf „Auftrag".
 * Tabellen: `suppliers` + Shop-Felder (`shop_password_enc` AES-256-GCM), `punchouts`.
 * CSP: `form-action 'self' https:`, damit das Formular an den Shop gesendet werden kann.
 
+## 4f. Zählerschränke nach VDE-AR-N 4100 (Etappe 7)
+
+* `packages/shared/src/meter.ts`: `MeterCabinetSchema` (Ausgabe 2019/2026, Bauhöhe 1050/1350 mm, Montage, Unterkante,
+  Hausanschlusssicherung, Blitzschutz, ÜSS Typ 1, bis 10 Felder). Feldarten: Zählerplatz (eHZ/Dreipunkt, Verwendung, SLS,
+  § 14a, Zweirichtung), APZ/SG-Feld, Verteilerfeld, Reserve. Alle Felder haben Vorgaben, alte Pläne laden weiter.
+* Geometrie (`meterGeometry`): Feldbreite 250 mm; Zählerplatz von oben VF 300 (nur 1350), AAR 300, Zählerfeld 450
+  (eHZ 300 + RfZ 150), NAR 300. Die Verteilerfelder bilden `plan.enclosure` (n Felder × 5 bzw. 7 Reihen), damit
+  Layout, Drag & Drop, Platzprüfung, DXF und Stromkreisliste unverändert funktionieren (`setMeterCabinet`).
+* `checkMeterCabinet` (Codes `TAB_*`): Zählerplatz, APZ/SG-Feld, Direktmessung ≤ 63 A, SLS je Zählerplatz, Selektivität
+  zur HA-Sicherung, Zählermitte 0,80–1,80 m, Dreipunkt mit Hauptschalter im AAR, Allgemeinstrom im MFH, § 14a, PV,
+  ÜSS Typ 1 bei Blitzschutz, Reserve, Verteilerfeld, Breite, Arbeitsbereich 1,20 × 1,00 × 2,00 m. `checkPlan` bindet sie ein.
+* Kalkulation: Schrank, Zählerplätze, APZ-/Verteiler-/Reservefelder als Positionen `zs:*` (Artikel über `accessoryKey`
+  `zs_cabinet` … mit Feld-/Reihen-/Montageabgleich), SLS, Hauptschalter (Dreipunkt) und Kombiableiter als Geräte.
+* Oberfläche: Schritt „Zählerschrank" mit Vorlagen (EFH, EFH § 14a, MFH 3 WE), SVG-Frontansicht `MeterCabinetDrawing`
+  (auch in Projektansicht, Angebot und PDF-Dokumentation).
+* Grundlage: Zusammenfassungen der VDE-AR-N 4100 von Herstellern und Netzbetreibern. Die TAB des Netzbetreibers gehen vor.
+
 ## 5. Sicherheit
 
 * Kein Standardpasswort: Ersteinrichtung nur mit `SETUP_TOKEN` aus der `.env`, solange kein Benutzer existiert.
@@ -259,5 +276,5 @@ an `verteilerplaner-web:8080` weiter und `HTTP_PORT` muss nicht veröffentlicht 
 4. **DATANORM 4/5-Import**, Großhändler, Rabattgruppen, Zuordnung, EK-Übernahme ✔
 5. **Export PDF/DXF/CSV + GAEB DA XML** (X83/X84/X86, z. B. für Streit V.1) ✔
 6. **Großhändlervergleich + IDS-Connect/OCI** ✔
-7. Zählerschränke mit TAB-Regeln (VDE-AR-N 4100)
+7. **Zählerschränke mit TAB-Regeln (VDE-AR-N 4100)** ✔
 8. Stromlaufplan, Label/Moser

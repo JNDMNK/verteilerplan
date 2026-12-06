@@ -12,6 +12,7 @@ import {
   addDevices, assignBmk, autoEnclosure, BUILTIN_TEMPLATES, checkPlan, createDevice, DEVICE_KIND_LABELS, distributePhases,
   ENCLOSURE_SERIES, enclosureCapacityTe, makeEnclosure, MAX_CIRCUITS_PER_RCD, MOUNTING_LABELS, moveDevice, NETWORK_SYSTEMS,
   removeDevice, requiredTeWithReserve, setEnclosure, suggestEnclosure, updateDevice, usedTe,
+  defaultMeterCabinet, setMeterCabinet,
   type Device, type DeviceKind, type Hint, type PlanDocument,
 } from '@vp/shared';
 import { get, post } from '../api';
@@ -19,7 +20,9 @@ import { useAuth } from '../auth';
 import { fetchProject } from '../offline/cached';
 import { usePlanEditor, type PlanEditor } from '../offline/sync';
 import { DistributionDrawing } from '../components/DistributionDrawing';
-import { ErrorBox, Modal, TextField } from '../components/ui';
+import { MeterCabinetDrawing } from '../components/MeterCabinetDrawing';
+import { StepMeterCabinet } from './MeterCabinetStep';
+import { ErrorBox, Modal, NumSelect, Segmented, TextField } from '../components/ui';
 import type { Project } from '../types';
 
 const STEPS = ['Grundlagen', 'Schrank', 'Einspeisung', 'Überspannung', 'Schutzgeräte', 'Reserve & Prüfung'] as const;
@@ -80,15 +83,15 @@ function Planner({ project }: { project: Project }) {
       <div className={`planner-grid view-${view}`}>
         <section className="planner-form card">
           <nav className="stepper" aria-label="Schritte">
-            {STEPS.map((s, i) => (
+            {STEPS.map((s0, i) => { const s = i === 1 && plan.distributionType === 'zs' ? 'Zählerschrank' : s0; return (
               <button key={s} aria-label={`Schritt ${i + 1}: ${s}`} className={i === step ? 'active' : ''} onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined}>
                 <span className="step-no">{i + 1}</span><span className="step-label">{s}</span>
               </button>
-            ))}
+            ); })}
           </nav>
           <fieldset disabled={!canWrite} className="step-body">
             {step === 0 && <StepBasics plan={plan} set={set} />}
-            {step === 1 && <StepEnclosure plan={plan} set={set} />}
+            {step === 1 && (plan.distributionType === 'zs' ? <StepMeterCabinet plan={plan} set={set} /> : <StepEnclosure plan={plan} set={set} />)}
             {step === 2 && <StepInfeed plan={plan} set={set} />}
             {step === 3 && <StepSpd plan={plan} set={set} />}
             {step === 4 && <StepProtection plan={plan} set={set} selected={selected} onSelect={setSelected} />}
@@ -103,9 +106,15 @@ function Planner({ project }: { project: Project }) {
         </section>
 
         <section className="planner-drawing">
+          {plan.distributionType === 'zs' && plan.meterCabinet && (
+            <div className="card">
+              <h2>Zählerschrank (Frontansicht)</h2>
+              <MeterCabinetDrawing plan={plan} mc={plan.meterCabinet} />
+            </div>
+          )}
           <div className="card">
             <div className="section-head">
-              <h2>Aufbauzeichnung</h2>
+              <h2>{plan.distributionType === 'zs' ? 'Verteilerteil' : 'Aufbauzeichnung'}</h2>
               {canWrite && plan.enclosure && (
                 <div className="actions">
                   <button className="btn btn-small" onClick={() => set(setEnclosure(plan, plan.enclosure))} title="Alle Geräte neu anordnen">Automatisch anordnen</button>
@@ -146,33 +155,6 @@ function SaveBadge({ ed }: { ed: PlanEditor }) {
   return <span className={`badge badge-${tone}`} aria-live="polite">{label}</span>;
 }
 
-function Segmented<T extends string | number>({ value, options, onChange, label }: {
-  value: T | undefined; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string;
-}) {
-  return (
-    <div className="field">
-      <span className="field-label">{label}</span>
-      <div className="segmented" role="radiogroup" aria-label={label}>
-        {options.map((o) => (
-          <button type="button" key={String(o.value)} role="radio" aria-checked={o.value === value}
-            className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.label}</button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function NumSelect({ value, values, onChange, suffix = ' A', ariaLabel }: {
-  value: number | undefined; values: number[]; onChange: (v: number) => void; suffix?: string; ariaLabel: string;
-}) {
-  const list = value !== undefined && !values.includes(value) ? [...values, value].sort((a, b) => a - b) : values;
-  return (
-    <select value={value ?? ''} onChange={(e) => onChange(Number(e.target.value))} aria-label={ariaLabel} className="compact">
-      {list.map((v) => <option key={v} value={v}>{v}{suffix}</option>)}
-    </select>
-  );
-}
-
 function CapacityBar({ plan }: { plan: PlanDocument }) {
   if (!plan.enclosure) return null;
   const cap = enclosureCapacityTe(plan.enclosure);
@@ -201,16 +183,21 @@ function StepBasics({ plan, set }: StepProps) {
   const tpls = useQuery({ queryKey: ['templates'], queryFn: () => get<{ id: string; name: string; description: string; plan: PlanDocument }[]>('/api/templates'), retry: false });
   const apply = (p: PlanDocument) => {
     if (plan.devices.length && !confirm('Die Vorlage ersetzt den aktuellen Plan. Fortfahren?')) return;
-    set({ ...p, distributionType: plan.distributionType });
+    if (plan.distributionType === 'zs') set(setMeterCabinet({ ...p, distributionType: 'zs', enclosure: null }, plan.meterCabinet ?? defaultMeterCabinet()));
+    else set({ ...p, distributionType: plan.distributionType });
   };
   return (
     <div className="form-grid">
       <h2>Grundlagen</h2>
       <Segmented label="Verteilerart" value={plan.distributionType}
         options={[{ value: 'uv', label: 'Unterverteiler' }, { value: 'zs', label: 'Zählerschrank' }]}
-        onChange={(v) => set({ ...plan, distributionType: v })} />
+        onChange={(v) => {
+          if (v === plan.distributionType) return;
+          if (v === 'zs') set(setMeterCabinet({ ...plan, distributionType: 'zs' }, plan.meterCabinet ?? defaultMeterCabinet()));
+          else set(setEnclosure({ ...plan, distributionType: 'uv' }, plan.enclosure ? makeEnclosure(plan.enclosure.fields, Math.min(plan.enclosure.rows, 4), { mounting: plan.enclosure.mounting }) : null));
+        }} />
       {plan.distributionType === 'zs' && (
-        <div className="alert alert-warn">Zählerplätze nach VDE-AR-N 4100, APZ-Feld, Anschlussräume und TAB-Regeln folgen in Etappe 7. Der Verteilerteil lässt sich schon planen.</div>
+        <p className="hint">Zählerschrank nach VDE-AR-N 4100 mit Zählerplätzen, APZ-/Steuergerätefeld und Verteilerfeldern. Felder legst du im Schritt „Zählerschrank" fest, die Geräte im Verteilerteil wie gewohnt.</p>
       )}
       <Segmented label="Netzform" value={plan.network.system}
         options={NETWORK_SYSTEMS.map((n) => ({ value: n, label: n }))}
@@ -296,6 +283,7 @@ function StepInfeed({ plan, set }: StepProps) {
   return (
     <div className="form-grid">
       <h2>Hauptschalter / SLS</h2>
+      {plan.distributionType === 'zs' && <p className="hint">Im Zählerschrank sitzt die SLS je Zählerplatz im NAR (Schritt „Zählerschrank"). Hier nur ein zusätzlicher Hauptschalter im Verteilerteil, falls gewünscht.</p>}
       <Segmented label="Typ" value={kind}
         options={[{ value: 'none', label: 'keiner' }, { value: 'main_switch', label: 'Hauptschalter' }, { value: 'sls', label: 'SLS' }]}
         onChange={setKind} />
@@ -328,6 +316,9 @@ function StepSpd({ plan, set }: StepProps) {
   return (
     <div className="form-grid">
       <h2>Überspannungsschutz</h2>
+      {plan.distributionType === 'zs' && <p className="hint">{plan.meterCabinet?.spdType1
+        ? 'Kombiableiter Typ 1+2 ist im NAR des Zählerschranks eingeplant. Im Verteilerteil ist dann meist kein weiterer ÜSS nötig (Ausnahme: lange Leitungswege > 10 m zu Endgeräten).'
+        : 'Überspannungsschutz für die Hauptstromversorgung im Schritt „Zählerschrank" wählen.'}</p>}
       <Segmented label="Typ" value={spd?.spdType ?? 'none'}
         options={[{ value: 'none', label: 'keiner' }, { value: '2', label: 'Typ 2' }, { value: '1', label: 'Typ 1' }, { value: '1+2', label: 'Kombi 1+2' }]}
         onChange={(v) => setType(v as 'none' | '1' | '2' | '1+2')} />

@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import { DEVICE_KINDS, DEVICE_KIND_LABELS, type Device, type DeviceKind, type PlanDocument } from './plan.js';
 import { enclosureCapacityTe, enclosureLabel } from './catalog.js';
+import { meterCabinetBom, meterCabinetDevices } from './meter.js';
 import { rowsOf, usedTe } from './layout.js';
 import {
   ACCESSORY_LABELS, deviceAttributes, findAccessoryArticle, findArticleForDevice, findArticleForEnclosure,
@@ -248,7 +249,21 @@ export function calculate(plan: PlanDocument, calcIn: Partial<ProjectCalc>, ctx:
   // --- Schrank ---------------------------------------------------------------
   const enc = plan.enclosure;
   let enclosureMinutes = 0;
-  if (enc) {
+  let meterMinutes = 0;
+  const mc = plan.distributionType === 'zs' ? plan.meterCabinet : undefined;
+  if (mc) {
+    // Zählerschrank: Gehäuse, Zählerplätze, Felder als Bauteile; der Verteilerteil steckt darin
+    for (const b of meterCabinetBom(mc)) {
+      const key = `zs:${b.key}`;
+      const chosen = (b.key === 'zs_cabinet' ? enc?.articleId : undefined) ?? calc.articleChoice[key];
+      const art = chosen ? byId.get(chosen) : findAccessoryArticle(b.key, ctx.articles, b.attributes);
+      const p = priced({ key, kind: b.key === 'zs_cabinet' ? 'enclosure' : 'accessory', name: b.name, qty: b.qty, unit: 'Stk', articleAuto: !chosen }, art, 0);
+      p.minutes = 0;
+      meterMinutes += b.minutes * b.qty;
+      positions.push(p);
+    }
+    if (!mc.fields.length) warnings.push('Zählerschrank ohne Felder.');
+  } else if (enc) {
     enclosureMinutes = s.labor.enclosureBase + s.labor.enclosurePerField * enc.fields + (enc.mounting === 'AP' ? 0 : s.labor.flushPerField * enc.fields);
     const chosen = enc.articleId ?? calc.articleChoice['enclosure'];
     const art = chosen ? byId.get(chosen) : findArticleForEnclosure(enc, ctx.articles);
@@ -260,7 +275,7 @@ export function calculate(plan: PlanDocument, calcIn: Partial<ProjectCalc>, ctx:
   }
 
   // --- Geräte ----------------------------------------------------------------
-  const ordered = enc ? rowsOf(plan.devices, enc.rows).flat() : plan.devices;
+  const ordered = [...(mc ? meterCabinetDevices(mc) : []), ...(enc ? rowsOf(plan.devices, enc.rows).flat() : plan.devices)];
   const groups = new Map<string, Device[]>();
   for (const d of ordered) {
     const k = devicePositionKey(d);
@@ -281,7 +296,7 @@ export function calculate(plan: PlanDocument, calcIn: Partial<ProjectCalc>, ctx:
     const rows = rowsOf(plan.devices, enc.rows);
     const busbars = rows.reduce((n, r) => (r.some((d) => ['rcd', 'mcb', 'rcbo', 'afdd'].includes(d.kind)) ? n + Math.ceil(usedTe(r) / 12) : n), 0);
     const free = Math.max(0, enclosureCapacityTe(enc) - usedTe(plan.devices));
-    const qty: Record<AccessoryKey, number> = {
+    const qty: Partial<Record<AccessoryKey, number>> = {
       busbar_3p: busbars,
       blank_strip: Math.ceil(free / 12),
       terminal_n: circuits,
@@ -338,6 +353,7 @@ export function calculate(plan: PlanDocument, calcIn: Partial<ProjectCalc>, ctx:
   const testingMinutes = plan.devices.length ? s.labor.testingBase + circuits * s.labor.testingPerCircuit : 0;
   const breakdown: CalcLaborLine[] = [
     { label: 'Verteiler setzen und montieren', minutes: enclosureMinutes },
+    { label: 'Zählerschrank setzen, Zählerplätze und Hauptleitungen anschließen', minutes: meterMinutes },
     { label: 'Geräte montieren und verdrahten', minutes: deviceMinutes },
     { label: `${circuits} Stromkreise einführen und anschließen`, minutes: circuitMinutes },
     { label: 'Zubehör und Zusatzpositionen', minutes: accMinutes },

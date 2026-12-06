@@ -5,6 +5,7 @@
 import type { OfferSnapshot } from '@vp/shared';
 import { enclosureLabel } from '@vp/shared';
 import { DistributionDrawing } from './DistributionDrawing';
+import { MeterCabinetDrawing } from './MeterCabinetDrawing';
 import { fmtEur, fmtHours, fmtIsoDate, fmtMoney, fmtNum } from '../format';
 
 export function OfferDocument({ s }: { s: OfferSnapshot }) {
@@ -76,7 +77,8 @@ export function OfferDocument({ s }: { s: OfferSnapshot }) {
         <section className="offer-plan">
           <h3>Aufbauplan</h3>
           <p className="small muted">{enclosureLabel(s.plan.enclosure)} · {s.plan.devices.length} Geräte</p>
-          <DistributionDrawing plan={s.plan} readOnly />
+          {s.plan.distributionType === 'zs' && s.plan.meterCabinet && <MeterCabinetDrawing plan={s.plan} mc={s.plan.meterCabinet} />}
+              <DistributionDrawing plan={s.plan} readOnly />
         </section>
       )}
 

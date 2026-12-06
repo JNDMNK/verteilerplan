@@ -368,3 +368,10 @@ select.compact { width: auto; min-width: 64px; padding: 0.3rem 0.4rem; }
 /* Etappe 6: Großhändlervergleich */
 .compare-table td.best { background: #f0fff4; font-weight: 600; }
 .compare-table .btn-link { padding: 0; font-size: inherit; }
+
+/* Etappe 7: Zählerschrank */
+.meter-fields { display: grid; gap: 0.6rem; }
+.group-card.has-error { border-color: var(--c-error); }
+.row-fields { display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; align-items: center; margin-top: 0.5rem; }
+.row-fields .check { min-height: 0; }
+.meter-drawing { display: block; background: #fff; }
