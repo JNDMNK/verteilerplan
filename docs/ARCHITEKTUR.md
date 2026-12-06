@@ -1,6 +1,6 @@
 # Verteilerplaner – Architektur, Datenmodell, Docker-Struktur
 
-Stand: Etappe 2. Dieses Dokument beschreibt das Zielbild für alle Etappen; was schon umgesetzt
+Stand: Etappe 6. Dieses Dokument beschreibt das Zielbild für alle Etappen; was schon umgesetzt
 ist, steht jeweils in der Spalte „Etappe".
 
 ## 1. Überblick
@@ -193,7 +193,7 @@ IP und Zeitpunkt werden gespeichert, das Projekt geht auf „Auftrag".
 * Upload: Browser packt die Dateien per `CompressionStream('gzip')`, Server entpackt (max. 400 MB) und schreibt in Blöcken
   à 2000 Zeilen (`unnest` + `ON CONFLICT`). Vorschau = gleiche Transaktion mit Rollback.
 * Netto-EK je Einheit = Nettopreis bzw. Listenpreis × (1 − Rabatt) ÷ Preiseinheit (`netUnitPrice`). Bei mehreren
-  Händlerartikeln je eigenem Artikel wird bei der Übernahme der günstigste genommen (Vergleich ausführlich in Etappe 6).
+  Händlerartikeln je eigenem Artikel wird bei der Übernahme der günstigste genommen (Vergleich je Projekt: Abschnitt 4e).
 * Rechte: alles unter `articles.manage`; Händlerpreise am Artikel nur mit `prices.purchase`.
 
 ## 4d. Exporte (Etappe 5)
@@ -204,6 +204,21 @@ IP und Zeitpunkt werden gespeichert, das Projekt geht auf „Auftrag".
 * PDF entsteht im Browser (`apps/web/src/exports/pdf.ts`, jsPDF + autotable + svg2pdf, per dynamischem Import geladen) –
   auch offline. Schrift: Helvetica (WinAnsi).
 * Artikelstamm-CSV über `GET /api/articles/export.csv` (EK-Spalte nur mit `prices.purchase`).
+
+## 4e. Großhändlervergleich und Shop-Anbindung (Etappe 6)
+
+* `packages/shared/src/punchout.ts`: `compareSuppliers` (Bedarf je Artikel aus der Stückliste × Händlerartikel, je Händler
+  das günstigste zugeordnete Angebot, Bestmix), `buildIdsCart` (warenkorb_senden, Namespace
+  `http://www.itek.de/Shop-Anbindung/Warenkorb/`), `parseIdsCart` (warenkorb_empfangen; DOCTYPE/ENTITY abgelehnt,
+  fehlende Anführungszeichen im Kopf repariert), `parseOciCart` (`NEW_ITEM-…[n]`), eigener Multipart-/urlencoded-Parser auf
+  Rohbytes, damit falsch deklarierte Zeichensätze (Windows-1252 statt UTF-8) erkannt werden.
+* Ablauf: `POST /api/suppliers/:id/punchout` (Recht `prices.purchase`) legt einen Vorgang mit Einmal-Token an (DB: SHA-256,
+  4 h gültig) und liefert ein Formular; der Browser öffnet einen Tab und sendet es an den Shop. Der Shop schickt den Warenkorb an
+  `POST|GET /api/public/punchout/:token` (eigene Content-Type-Parser nur in diesem Kontext, 5 MB, Rate-Limit), danach
+  303 auf `/einkauf/:id`. Übernahme `POST /api/punchouts/:id/apply` (`articles.manage`): Netto-Preise mit Preisstand heute,
+  neue Händlerartikel, optional Zusatzpositionen im Projekt.
+* Tabellen: `suppliers` + Shop-Felder (`shop_password_enc` AES-256-GCM), `punchouts`.
+* CSP: `form-action 'self' https:`, damit das Formular an den Shop gesendet werden kann.
 
 ## 5. Sicherheit
 
@@ -238,6 +253,6 @@ an `verteilerplaner-web:8080` weiter und `HTTP_PORT` muss nicht veröffentlicht 
 3. **Stückliste, Faktor-Kalkulation, Arbeitszeit, Kundenansicht/Angebot, Freigabelink** ✔
 4. **DATANORM 4/5-Import**, Großhändler, Rabattgruppen, Zuordnung, EK-Übernahme ✔
 5. **Export PDF/DXF/CSV + GAEB DA XML** (X83/X84/X86, z. B. für Streit V.1) ✔
-6. Großhändlervergleich + IDS-Connect/OCI
+6. **Großhändlervergleich + IDS-Connect/OCI** ✔
 7. Zählerschränke mit TAB-Regeln (VDE-AR-N 4100)
 8. Stromlaufplan, Label/Moser

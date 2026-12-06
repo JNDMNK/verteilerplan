@@ -15,3 +15,4 @@ export * from './drawing.js';
 export * from './exports.js';
 export * from './dxf.js';
 export * from './gaeb.js';
+export * from './punchout.js';

@@ -30,6 +30,7 @@ export function Layout() {
           <NavLink to="/" end>Projekte</NavLink>
           <NavLink to="/angebote">Angebote</NavLink>
           <NavLink to="/artikel">Artikel</NavLink>
+          {me?.permissions.pricesPurchase && <NavLink to="/einkauf">Einkauf</NavLink>}
           {me?.permissions.usersManage && <NavLink to="/benutzer">Benutzer</NavLink>}
           <NavLink to="/einstellungen">Einstellungen</NavLink>
         </nav>

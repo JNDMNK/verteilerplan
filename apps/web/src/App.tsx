@@ -12,6 +12,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
 import { ArticlesPage } from './pages/ArticlesPage';
 import { SupplierPage } from './pages/SuppliersPage';
+import { ProjectPurchasePage, PunchoutListPage, PunchoutPage } from './pages/PurchasingPage';
 import { CalculationPage } from './pages/CalculationPage';
 import { OfferPage, OffersPage } from './pages/OfferPage';
 import { PublicOfferPage } from './pages/PublicOfferPage';
@@ -66,6 +67,9 @@ export function App() {
         <Route path="angebote/:id" element={<OfferPage />} />
         <Route path="artikel" element={<ArticlesPage />} />
         <Route path="artikel/grosshaendler/:id" element={<SupplierPage />} />
+        <Route path="projekte/:id/einkauf" element={<ProjectPurchasePage />} />
+        <Route path="einkauf" element={<PunchoutListPage />} />
+        <Route path="einkauf/:id" element={<PunchoutPage />} />
         <Route path="einstellungen" element={<SettingsPage />} />
         {me.permissions.usersManage && <Route path="benutzer" element={<UsersPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />

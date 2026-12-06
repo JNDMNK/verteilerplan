@@ -21,6 +21,7 @@ describe.skipIf(!DB_URL)('API-Integration', () => {
   let app: FastifyInstance;
   let db: Db;
   let adminCookie = '';
+  let leserCookie = '';
 
   const cookieOf = (res: { headers: Record<string, unknown> }) => {
     const sc = res.headers['set-cookie'];
@@ -300,6 +301,7 @@ describe.skipIf(!DB_URL)('API-Integration', () => {
   it('Großhändler: DATANORM-Import mit Vorschau, Zuordnung per EAN, EK-Übernahme', async () => {
     let res = await app.inject({ method: 'POST', url: '/api/auth/login', headers: H, payload: { email: 'lisa@muster.de', password: 'Nur-Lesen-Zugang-1' } });
     const leser = { ...H, cookie: cookieOf(res) };
+    leserCookie = leser.cookie;
     const auth = { ...H, cookie: adminCookie };
     res = await app.inject({ method: 'GET', url: '/api/suppliers', headers: leser });
     expect(res.statusCode).toBe(403);
@@ -368,6 +370,115 @@ describe.skipIf(!DB_URL)('API-Integration', () => {
     // ZIP wird mit Hinweis abgelehnt
     res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/datanorm`, headers: auth, payload: { files: [{ name: 'dn.zip', data: Buffer.from('PK\x03\x04xx').toString('base64') }] } });
     expect(res.statusCode).toBe(400);
+  });
+
+  it('Shop-Anbindung: Großhändlervergleich, IDS-Warenkorb senden/empfangen, OCI-Rückgabe', async () => {
+    const auth = { ...H, cookie: adminCookie };
+    let res;
+    const leser = { ...H, cookie: leserCookie };
+    const sid = (await db.query("SELECT id FROM suppliers WHERE name = 'Beispiel GH'")).rows[0].id;
+
+    // Shop einrichten – Passwort wird nie zurückgegeben
+    res = await app.inject({ method: 'PUT', url: `/api/suppliers/${sid}/shop`, headers: auth, payload: { shopType: 'ids', shopUrl: 'http://unsicher.example' } });
+    expect(res.statusCode).toBe(400);
+    res = await app.inject({ method: 'PUT', url: `/api/suppliers/${sid}/shop`, headers: auth, payload: { shopType: 'ids', shopUrl: 'https://shop.example.de/ids', shopUser: 'max', shopPassword: 'geheim-123' } });
+    expect(res.json()).toMatchObject({ shopType: 'ids', hasPassword: true, customerNumber: '4711', hookBase: 'https://vp.example.de' });
+    expect(JSON.stringify(res.json())).not.toContain('geheim');
+    expect((await db.query('SELECT shop_password_enc FROM suppliers WHERE id = $1', [sid])).rows[0].shop_password_enc).not.toContain('geheim');
+    res = await app.inject({ method: 'PUT', url: `/api/suppliers/${sid}/shop`, headers: auth, payload: { shopType: 'ids', shopUrl: 'https://shop.example.de/ids', shopUser: 'max' } });
+    expect(res.json().hasPassword).toBe(true);
+
+    // Vergleich: Projekt mit LS-B16 (dem Händlerartikel 100001 zugeordnet)
+    await db.query("UPDATE supplier_articles SET article_id = (SELECT id FROM articles WHERE number = 'LS-B16') WHERE number = '100001'");
+    const projects = (await app.inject({ method: 'GET', url: '/api/projects', headers: auth })).json();
+    let pid = '';
+    for (const p of projects) {
+      const c = (await app.inject({ method: 'GET', url: `/api/projects/${p.id}/supplier-comparison`, headers: auth })).json();
+      if (c.lines?.some((l: any) => l.offers.some((o: any) => o.supplierId === sid))) { pid = p.id; break; }
+    }
+    expect(pid).not.toBe('');
+    res = await app.inject({ method: 'GET', url: `/api/projects/${pid}/supplier-comparison`, headers: auth });
+    const cmp = res.json();
+    expect(cmp.suppliers[0]).toMatchObject({ id: sid, name: 'Beispiel GH', shopType: 'ids' });
+    expect(cmp.bestMix.covered).toBeGreaterThan(0);
+    res = await app.inject({ method: 'GET', url: `/api/projects/${pid}/supplier-comparison`, headers: leser });
+    expect(res.statusCode).toBe(403);
+
+    // Warenkorb senden (WKS): Formular mit Zugangsdaten und XML
+    res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/punchout`, headers: leser, payload: { action: 'WKE' } });
+    expect(res.statusCode).toBe(403);
+    res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/punchout`, headers: auth, payload: { action: 'OCI' } });
+    expect(res.statusCode).toBe(400);
+    res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/punchout`, headers: auth, payload: { action: 'WKS', projectId: pid } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    const form = res.json();
+    const f = Object.fromEntries(form.fields.map((x: any) => [x.name, x.value]));
+    expect(form).toMatchObject({ url: 'https://shop.example.de/ids', method: 'post', enctype: 'multipart/form-data' });
+    expect(f).toMatchObject({ kndnr: '4711', name_kunde: 'max', pw_kunde: 'geheim-123', action: 'WKS', version: '2.5' });
+    expect(f.warenkorb).toContain('<ArtNo>100001</ArtNo>');
+    expect(f.hookurl).toMatch(/^https:\/\/vp\.example\.de\/api\/public\/punchout\/[A-Za-z0-9_-]{43}$/);
+
+    // Shop schickt den Warenkorb zurück (multipart, Windows-1252 trotz UTF-8-Deklaration, ohne CSRF-Header)
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<Warenkorb xmlns="http://www.itek.de/Shop-Anbindung/Warenkorb/"><WarenkorbInfo><RueckgabeKZ>Warenkorbrückgabe</RueckgabeKZ><Version>2.5</Version></WarenkorbInfo>
+<Order><OrderInfo><Cur>EUR</Cur></OrderInfo>
+<OrderItem><ArtNo>100001</ArtNo><Qty>4</Qty><QU>PCE</QU><Kurztext>LS B16</Kurztext><NetPrice>450</NetPrice><PriceBasis>100</PriceBasis></OrderItem>
+<OrderItem><ArtNo>NEU-1</ArtNo><Qty>2</Qty><QU>MTR</QU><Kurztext>Hutschiene für Zähler</Kurztext><NetPrice>3,10</NetPrice></OrderItem>
+</Order></Warenkorb>`;
+    const b = 'shopboundary';
+    const body = Buffer.concat([
+      Buffer.from(`--${b}\r\nContent-Disposition: form-data; name="warenkorb"\r\n\r\n`),
+      Buffer.from(xml, 'latin1'),
+      Buffer.from(`\r\n--${b}--\r\n`),
+    ]);
+    const hookPath = new URL(f.hookurl).pathname;
+    res = await app.inject({ method: 'POST', url: hookPath, headers: { 'content-type': `multipart/form-data; boundary=${b}`, origin: 'https://shop.example.de' }, payload: body });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe(`https://vp.example.de/einkauf/${form.id}`);
+    // zweite Zustellung ändert nichts
+    res = await app.inject({ method: 'POST', url: hookPath, headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'warenkorb=kaputt' });
+    expect(res.headers.location).toBe(`https://vp.example.de/einkauf/${form.id}`);
+    res = await app.inject({ method: 'POST', url: '/api/public/punchout/falsch-falsch-falsch-falsch-falsch', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'a=1' });
+    expect(res.headers.location).toBe('https://vp.example.de/einkauf?fehler=link');
+
+    res = await app.inject({ method: 'GET', url: `/api/punchouts/${form.id}`, headers: auth });
+    const d = res.json();
+    expect(d).toMatchObject({ status: 'empfangen', supplierName: 'Beispiel GH' });
+    expect(d.cart.warnings.join(' ')).toContain('Zeichensatz');
+    expect(d.lines[0]).toMatchObject({ number: '100001', unitPrice: 4.5, qty: 4 });
+    expect(d.lines[0].supplierArticleId).toBeTruthy();
+    expect(d.lines[0].articleId).toBeTruthy();
+    expect(d.lines[1]).toMatchObject({ number: 'NEU-1', name: 'Hutschiene für Zähler', unit: 'm', unitPrice: 3.1, supplierArticleId: null });
+    res = await app.inject({ method: 'GET', url: `/api/punchouts/${form.id}`, headers: leser });
+    expect(res.statusCode).toBe(403);
+
+    // übernehmen: Preis aktualisieren, neuen Händlerartikel anlegen, Positionen ins Projekt
+    res = await app.inject({ method: 'POST', url: `/api/punchouts/${form.id}/apply`, headers: auth, payload: { addToProjectId: pid } });
+    expect(res.json()).toEqual({ pricesUpdated: 1, supplierArticlesCreated: 1, itemsAdded: 2, skipped: 0 });
+    res = await app.inject({ method: 'GET', url: `/api/suppliers/${sid}/articles?q=100001`, headers: auth });
+    expect(res.json().items[0]).toMatchObject({ price: 450, priceUnit: 100, priceKind: 'net', netUnitPrice: 4.5 });
+    res = await app.inject({ method: 'GET', url: `/api/projects/${pid}/calc`, headers: auth });
+    const items = res.json().items.filter((i: any) => i.id.startsWith('wk-'));
+    expect(items).toHaveLength(2);
+    expect(items[1]).toMatchObject({ name: 'Hutschiene für Zähler', qty: 2, unit: 'm', purchasePrice: 3.1 });
+    res = await app.inject({ method: 'GET', url: '/api/punchouts', headers: auth });
+    expect(res.json()[0]).toMatchObject({ id: form.id, status: 'uebernommen', itemCount: 2 });
+
+    // OCI: Rückgabe per urlencoded
+    await app.inject({ method: 'PUT', url: `/api/suppliers/${sid}/shop`, headers: auth, payload: { shopType: 'oci', shopUrl: 'https://oci.example.de/login', shopUser: 'max', ociFields: '~OkCode=ADDI\nUSERNAME={USER}\nPASSWORD={PASSWORD}' } });
+    res = await app.inject({ method: 'POST', url: `/api/suppliers/${sid}/punchout`, headers: auth, payload: { action: 'OCI' } });
+    const oci = res.json();
+    const of = Object.fromEntries(oci.fields.map((x: any) => [x.name, x.value]));
+    expect(of).toMatchObject({ '~OkCode': 'ADDI', USERNAME: 'max', PASSWORD: 'geheim-123' });
+    res = await app.inject({
+      method: 'POST', url: new URL(of.HOOK_URL).pathname, headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: 'NEW_ITEM-DESCRIPTION%5B1%5D=FI+40A&NEW_ITEM-QUANTITY%5B1%5D=1&NEW_ITEM-UNIT%5B1%5D=PCE&NEW_ITEM-PRICE%5B1%5D=29.90&NEW_ITEM-CURRENCY%5B1%5D=EUR&NEW_ITEM-VENDORMAT%5B1%5D=100003',
+    });
+    expect(res.statusCode).toBe(303);
+    res = await app.inject({ method: 'GET', url: `/api/punchouts/${oci.id}`, headers: auth });
+    expect(res.json().lines[0]).toMatchObject({ number: '100003', name: 'FI 40A', unitPrice: 29.9 });
+    expect(res.json().lines[0].supplierArticleId).toBeTruthy();
   });
 
   it('Logout beendet die Session', async () => {

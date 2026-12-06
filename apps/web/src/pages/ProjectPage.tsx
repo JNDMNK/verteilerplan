@@ -150,7 +150,12 @@ export function ProjectPage() {
       <section className="card">
         <div className="section-head">
           <h2>Kalkulation &amp; Angebote</h2>
-          {p.plan.devices.length > 0 && <Link to={`/projekte/${p.id}/kalkulation`} className="btn btn-primary">Kalkulation öffnen</Link>}
+          {p.plan.devices.length > 0 && (
+            <div className="actions">
+              {me?.permissions.pricesPurchase && <Link to={`/projekte/${p.id}/einkauf`} className="btn">Einkauf &amp; Händlervergleich</Link>}
+              <Link to={`/projekte/${p.id}/kalkulation`} className="btn btn-primary">Kalkulation öffnen</Link>
+            </div>
+          )}
         </div>
         {!p.plan.devices.length ? <p className="muted">Nach der Planung entstehen hier Stückliste, Kalkulation und Angebot.</p>
           : offers.data?.length ? <OfferList offers={offers.data} />

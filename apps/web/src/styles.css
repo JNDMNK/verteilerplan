@@ -84,6 +84,7 @@ code, .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, mono
 /* Formulare */
 .form-grid { display: flex; flex-direction: column; gap: 0.75rem; border: 0; padding: 0; margin: 0; min-width: 0; }
 .form-grid.narrow { max-width: 640px; }
+.card.form-grid { padding: 1rem; border: 1px solid var(--c-border); margin-bottom: 1rem; }
 .row-2 { display: grid; grid-template-columns: 1fr 2fr; gap: 0.75rem; }
 .field { display: flex; flex-direction: column; gap: 0.25rem; }
 .field label { font-weight: 600; font-size: 0.9rem; }
@@ -363,3 +364,7 @@ select.compact { width: auto; min-width: 64px; padding: 0.3rem 0.4rem; }
 .export-list li .btn { min-width: 13rem; }
 .export-gaeb { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .export-gaeb select { max-width: 100%; }
+
+/* Etappe 6: Großhändlervergleich */
+.compare-table td.best { background: #f0fff4; font-weight: 600; }
+.compare-table .btn-link { padding: 0; font-size: inherit; }

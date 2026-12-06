@@ -4,7 +4,7 @@ Selbst gehostete Web-App (PWA) für Elektromeister und Elektrofachbetriebe: Elek
 Auswahlmasken planen. Die App erzeugt daraus Aufbauzeichnung, Stückliste mit EK/VK und Angebot.
 Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und ist offline nutzbar.
 
-> **Stand: Etappe 5.** Installation auf Unraid: [ein Container über den Docker-Tab](#installation-auf-unraid-einfach-empfohlen).
+> **Stand: Etappe 6.** Installation auf Unraid: [ein Container über den Docker-Tab](#installation-auf-unraid-einfach-empfohlen).
 > * Etappe 1: Login mit 2FA, Benutzer und Rollen, Firmen- und Kalkulationseinstellungen, Projekte (anlegen, duplizieren,
 >   archivieren, Versionen), PWA, Docker-Stack mit täglichem Backup
 > * Etappe 2: **Planungsassistent für Unterverteiler** (Schrank, Hauptschalter/SLS, ÜSS, FI/LS/AFDD/FI-LS, Sonstiges,
@@ -24,7 +24,11 @@ Sie läuft auf Smartphone, Tablet und PC, lässt sich am Handy installieren und 
 >   (Aufbauplan, Stromkreisliste, Materialliste ohne Preise), **DXF**-Aufbauplan 1:1 in mm, **CSV** (Stromkreisliste,
 >   Material, Kalkulation, Artikelstamm), Leistungsverzeichnis als **GAEB DA XML 3.2** (X83/X84/X86) z. B. für Streit V.1
 >
-> Großhändlervergleich und IDS-Connect folgen in Etappe 6. Fahrplan: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#7-etappen).
+> * Etappe 6: **Großhändlervergleich** je Projekt (Summe je Händler, Abdeckung, Preisstand, günstigster Händler je Position,
+>   Bestmix, Bestellliste als CSV) und **Shop-Anbindung per IDS-Connect 2.x und OCI**: Stückliste als Warenkorb an den Shop
+>   senden, Warenkorb mit Netto-Preisen zurückholen, Preise aktualisieren und Positionen in die Kalkulation übernehmen
+>
+> Zählerschränke mit TAB-Regeln folgen in Etappe 7. Fahrplan: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md#7-etappen).
 
 ---
 
@@ -234,6 +238,20 @@ proxy_request_buffering off;
 > Für den Freigabelink muss die App von außen erreichbar sein (Nginx Proxy Manager) und **PUBLIC_URL** gesetzt sein,
 > sonst enthält der Link die interne Adresse.
 
+### Shop-Anbindung (IDS-Connect / OCI)
+
+1. Zugangsdaten beim Großhändler anfragen („IDS-Connect-Zugang" bzw. „OCI-Schnittstelle"): Adresse der Schnittstelle,
+   Kundennummer, Benutzer, Passwort.
+2. **Artikel → Großhändler → (Händler) → Shop-Anbindung:** Schnittstelle wählen und Daten eintragen. Das Passwort wird mit
+   `APP_SECRET` verschlüsselt gespeichert. „Shop testweise öffnen" prüft den Login.
+3. Im Projekt **Einkauf & Händlervergleich**: „Warenkorb senden" (IDS) oder „Shop öffnen". Der Shop öffnet sich in einem
+   neuen Tab; dort „Warenkorb übertragen" wählen. Der Warenkorb erscheint unter **Einkauf** und kann übernommen werden.
+
+Voraussetzungen: **PUBLIC_URL** mit `https://` (der Shop schickt den Warenkorb an `PUBLIC_URL/api/public/punchout/<Einmal-Token>`),
+und der Pfad `/api/public/` darf nicht hinter einer NPM-Access-List/Basic-Auth liegen. Der Rücksprung-Link gilt 4 Stunden
+und nur einmal. Die IDS-Felder folgen IDS-Connect 2.5; Shops verhalten sich unterschiedlich – bitte mit dem eigenen
+Händler-Zugang testen und Abweichungen melden.
+
 ## Ersteinrichtung
 1. `https://verteiler.meine-firma.de` öffnen. Solange es keinen Benutzer gibt, erscheint die **Ersteinrichtung**.
 2. Den **Setup-Token** aus der `.env` eingeben, dazu Firmenname, eigenen Namen, E-Mail und ein sicheres Passwort.
@@ -255,7 +273,7 @@ proxy_request_buffering off;
 ```bash
 cd /mnt/user/appdata/verteilerplaner/app
 git pull
-# optional die Version in .env hochsetzen (VP_VERSION=0.5.0), damit alte Images erhalten bleiben
+# optional die Version in .env hochsetzen (VP_VERSION=0.6.0), damit alte Images erhalten bleiben
 docker compose up -d --build
 ```
 
@@ -299,6 +317,7 @@ Mehr dazu: [docs/BACKUP.md](docs/BACKUP.md)
 * **Sperre** nach 5 Fehlversuchen für 15 Minuten. Zusätzlich Rate-Limiting für Login und API.
 * Session-Cookie `HttpOnly`, `SameSite=Lax` und `Secure` (bei HTTPS über NPM automatisch). Sessions sind serverseitig widerrufbar.
 * CSRF-Schutz und Origin-Prüfung gegen `PUBLIC_URL`. CSP und Sicherheits-Header im Web-Container.
+  Ausnahme sind nur die Token-Links unter `/api/public/` (Angebotsfreigabe, Rückgabe vom Händler-Shop).
 * Die Datenbank ist nicht nach außen freigegeben. Es gibt nur einen Port.
 * **Zusätzlich empfohlen:**
   * **NPM Access List:** z. B. nur deutsche IPs oder Basic-Auth als zweite Hürde (*Access Lists → Add*, dann im Proxy Host auswählen)

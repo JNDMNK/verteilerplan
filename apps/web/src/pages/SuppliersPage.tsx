@@ -14,6 +14,7 @@ import { ArticlePicker } from '../components/ArticlePicker';
 import { Badge, DecimalInput, ErrorBox, Field, Modal, TextArea, TextField } from '../components/ui';
 import { fmtDateTime, fmtEur, fmtIsoDate, fmtNum } from '../format';
 import { isPriceOld, useArticleGroups } from './ArticlesPage';
+import { ShopSettings } from './PurchasingPage';
 
 const EMPTY: SupplierInput = { name: '', customerNumber: '', contact: '', notes: '', active: true };
 
@@ -89,7 +90,7 @@ function SupplierForm({ value, onClose, onSave, error, pending }: {
   );
 }
 
-type Tab = 'import' | 'artikel' | 'rabatte' | 'protokoll';
+type Tab = 'import' | 'artikel' | 'rabatte' | 'shop' | 'protokoll';
 
 export function SupplierPage() {
   const { id = '' } = useParams();
@@ -130,11 +131,13 @@ export function SupplierPage() {
         <button role="tab" aria-selected={tab === 'import'} onClick={() => setTab('import')}>DATANORM-Import</button>
         <button role="tab" aria-selected={tab === 'artikel'} onClick={() => setTab('artikel')}>Artikel &amp; Zuordnung</button>
         <button role="tab" aria-selected={tab === 'rabatte'} onClick={() => setTab('rabatte')}>Rabattgruppen</button>
+        <button role="tab" aria-selected={tab === 'shop'} onClick={() => setTab('shop')}>Shop-Anbindung</button>
         <button role="tab" aria-selected={tab === 'protokoll'} onClick={() => setTab('protokoll')}>Protokoll</button>
       </div>
       {tab === 'import' && <DatanormImport supplier={s} onDone={() => setTab('artikel')} />}
       {tab === 'artikel' && <SupplierArticles supplier={s} />}
       {tab === 'rabatte' && <Discounts supplierId={s.id} />}
+      {tab === 'shop' && <ShopSettings supplier={s} />}
       {tab === 'protokoll' && <ImportLog supplierId={s.id} />}
       <SupplierForm value={edit} onClose={() => setEdit(null)} onSave={(b) => save.mutate(b)} error={save.error} pending={save.isPending} />
     </div>
